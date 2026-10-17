@@ -10,7 +10,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Almacenamiento | db03 MongoDB (`mdb_notificaciones`) |
 | Externos | ext05 Twilio (SMS y WhatsApp) · ext06 SendGrid (correo) |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Sin código: solo documentación inicial |
+| Estado | Esqueleto del framework inicializado; sin lógica de negocio |
 
 ## Qué hace
 
@@ -74,6 +74,18 @@ Casi todo lo que pasa en la plataforma debe llegarle a alguien: una orden ejecut
 ## Pendientes
 
 - **PV-05:** cuotas vigentes del plan gratuito de Twilio (números verificados: los cuatro integrantes y el docente).
+
+## Ejecución local
+
+Esqueleto generado con `nest new` (NestJS 12.1.3, TypeScript estricto, Vitest, oxlint).
+
+```bash
+npm install
+npm test              # pruebas
+npm run start:dev     # levanta el servicio en http://localhost:3000
+```
+
+Requiere Node.js 24 o superior (npm 11). Con npm 10 la instalación falla.
 
 ## Referencias
 
