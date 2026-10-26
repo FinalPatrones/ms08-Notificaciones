@@ -1,0 +1,263 @@
+import {
+  BadGatewayException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { BuzonSimulado } from './canales/buzon-simulado.js';
+import {
+  type Canal,
+  type CanalEnvio,
+  CanalNoConfiguradoError,
+  ProveedorError,
+} from './canales/canal.js';
+import type { ConfiguracionEnvios } from './configuracion.js';
+import { EnviosService } from './envios.service.js';
+
+function canalFalso(canal: Canal, enviar = vi.fn()): CanalEnvio {
+  return { canal, enviar };
+}
+
+function configuracion(
+  pruebasHabilitadas = true,
+  modo: ConfiguracionEnvios['modo'] = 'twilio',
+): ConfiguracionEnvios {
+  return { modo, pruebasHabilitadas };
+}
+
+describe('EnviosService', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('envía el código MFA con su vigencia y enmascara el destino', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 'SM1', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('sms', enviar)],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    const resultado = await servicio.enviarMfa({
+      destino: '+573001234567',
+      codigo: '123456',
+      canal: 'sms',
+    });
+
+    expect(enviar).toHaveBeenCalledWith(
+      '+573001234567',
+      expect.stringContaining('123456'),
+    );
+    expect(enviar.mock.calls[0][1]).toContain('5 minutos');
+    expect(resultado).toMatchObject({
+      tipo: 'mfa',
+      canal: 'sms',
+      destino: '+57******4567',
+      estado: 'aceptado',
+      proveedorId: 'SM1',
+    });
+    expect(resultado.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('nunca escribe el código MFA en los logs', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const servicio = new EnviosService(
+      [
+        canalFalso(
+          'sms',
+          vi.fn().mockResolvedValue({ proveedorId: 'SM1', simulado: false }),
+        ),
+      ],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await servicio.enviarMfa({
+      destino: '+573001234567',
+      codigo: '987654',
+      canal: 'sms',
+    });
+
+    const escrito = log.mock.calls.flat().join(' ');
+    expect(escrito).not.toContain('987654');
+    expect(escrito).not.toContain('+573001234567');
+  });
+
+  it('marca como simulado lo que envía el canal simulado', async () => {
+    const servicio = new EnviosService(
+      [
+        canalFalso(
+          'whatsapp',
+          vi.fn().mockResolvedValue({ proveedorId: 'SIM-1', simulado: true }),
+        ),
+      ],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    const resultado = await servicio.enviarPrueba({
+      destino: '+573001234567',
+      canal: 'whatsapp',
+    });
+
+    expect(resultado.estado).toBe('simulado');
+    expect(resultado.tipo).toBe('prueba');
+  });
+
+  it('usa el mensaje de la prueba cuando viene', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 'SM1', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('sms', enviar)],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await servicio.enviarPrueba({
+      destino: '+573001234567',
+      canal: 'sms',
+      mensaje: 'Hola equipo',
+    });
+
+    expect(enviar).toHaveBeenCalledWith('+573001234567', 'Hola equipo');
+  });
+
+  it('responde 404 en las pruebas si están deshabilitadas', () => {
+    const enviar = vi.fn();
+    const servicio = new EnviosService(
+      [canalFalso('sms', enviar)],
+      configuracion(false),
+      new BuzonSimulado(),
+    );
+
+    expect(() =>
+      servicio.enviarPrueba({ destino: '+573001234567', canal: 'sms' }),
+    ).toThrow(NotFoundException);
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('responde 503 si el canal no existe', async () => {
+    const servicio = new EnviosService(
+      [],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await expect(
+      servicio.enviarMfa({
+        destino: '+573001234567',
+        codigo: '123456',
+        canal: 'sms',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('responde 503 si al canal le falta configuración', async () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const servicio = new EnviosService(
+      [
+        canalFalso(
+          'sms',
+          vi
+            .fn()
+            .mockRejectedValue(
+              new CanalNoConfiguradoError('sms', 'falta TWILIO_SMS_FROM'),
+            ),
+        ),
+      ],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await expect(
+      servicio.enviarPrueba({ destino: '+573001234567', canal: 'sms' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('responde 502 con el código del proveedor si este rechaza', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const servicio = new EnviosService(
+      [
+        canalFalso(
+          'sms',
+          vi
+            .fn()
+            .mockRejectedValue(new ProveedorError('sms', 21608, 'rechazado')),
+        ),
+      ],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    const error = await servicio
+      .enviarPrueba({ destino: '+573001234567', canal: 'sms' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BadGatewayException);
+    expect((error as BadGatewayException).getResponse()).toMatchObject({
+      codigoProveedor: 21608,
+    });
+  });
+
+  it('propaga los errores inesperados', async () => {
+    const servicio = new EnviosService(
+      [canalFalso('sms', vi.fn().mockRejectedValue(new TypeError('x')))],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await expect(
+      servicio.enviarPrueba({ destino: '+573001234567', canal: 'sms' }),
+    ).rejects.toBeInstanceOf(TypeError);
+  });
+
+  describe('listarSimulados', () => {
+    const mensaje = {
+      proveedorId: 'SIM-1',
+      canal: 'sms' as const,
+      destino: '+573001234567',
+      texto: 'código 123456',
+      enviadoEn: '2026-10-25T00:00:00.000Z',
+    };
+
+    it('devuelve el buzón en modo simulado con pruebas habilitadas', () => {
+      const buzon = new BuzonSimulado();
+      buzon.guardar(mensaje);
+      buzon.guardar({
+        ...mensaje,
+        proveedorId: 'SIM-2',
+        destino: '+15550001111',
+      });
+      const servicio = new EnviosService(
+        [],
+        configuracion(true, 'simulado'),
+        buzon,
+      );
+
+      expect(servicio.listarSimulados().map((m) => m.proveedorId)).toEqual([
+        'SIM-2',
+        'SIM-1',
+      ]);
+      expect(servicio.listarSimulados('+573001234567')).toEqual([mensaje]);
+    });
+
+    it('responde 404 en modo twilio', () => {
+      const servicio = new EnviosService(
+        [],
+        configuracion(true, 'twilio'),
+        new BuzonSimulado(),
+      );
+      expect(() => servicio.listarSimulados()).toThrow(NotFoundException);
+    });
+
+    it('responde 404 con las pruebas deshabilitadas', () => {
+      const servicio = new EnviosService(
+        [],
+        configuracion(false, 'simulado'),
+        new BuzonSimulado(),
+      );
+      expect(() => servicio.listarSimulados()).toThrow(NotFoundException);
+    });
+  });
+});
