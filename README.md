@@ -10,7 +10,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Almacenamiento | db03 MongoDB (`mdb_notificaciones`) |
 | Externos | ext05 Twilio (SMS y WhatsApp) · ext06 SendGrid (correo) |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Esqueleto del framework inicializado; sin lógica de negocio |
+| Estado | Envío de código MFA y endpoint de prueba (SMS/WhatsApp por Twilio o simulado); sin consumo de eventos todavía |
 
 ## Qué hace
 
@@ -81,11 +81,49 @@ Esqueleto generado con `nest new` (NestJS 12.1.3, TypeScript estricto, Vitest, o
 
 ```bash
 npm install
-npm test              # pruebas
+npm test              # pruebas unitarias
+npm run test:e2e      # pruebas e2e del módulo (supertest, Twilio falso)
 npm run start:dev     # levanta el servicio en http://localhost:3000
 ```
 
-Requiere Node.js 24 o superior (npm 11). Con npm 10 la instalación falla.
+Requiere Node.js 24 o superior (npm 11). Con npm 10 la instalación falla; si la máquina tiene npm 10, `npx -y npm@11 install`.
+
+### Variables de entorno
+
+Los secretos viven en **Infisical** (proyecto DesarrolloAccionesUd, carpeta `/ms08` del entorno Production). Para correr con ellos:
+
+```bash
+infisical run --env prod --path /ms08 -- npm run start:dev
+```
+
+| Variable | Uso |
+|---|---|
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Credenciales de ext05 (en Infisical). |
+| `TWILIO_SMS_FROM` | Número de Twilio que envía los SMS (E.164). **Pendiente:** la cuenta Trial aún no tiene número. |
+| `TWILIO_WHATSAPP_FROM` | Remitente de WhatsApp (sandbox: `+14155238886`). |
+| `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
+| `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
+| `PORT` | Puerto HTTP (3000 por defecto). |
+
+### Calidad
+
+```bash
+npm run typecheck      # tsc --noEmit
+npm run lint           # oxlint + ESLint (typescript-eslint con tipos)
+npm run format:check   # Prettier
+npm run test:cov       # cobertura (DoD ≥ 80 %)
+```
+
+### Pruebas de integración (Postman)
+
+La colección `postman/ms08-notificaciones.postman_collection.json` prueba los envíos contra el servicio en ejecución:
+
+```bash
+NOTIFICACIONES_MODO=simulado ENVIOS_PRUEBA_HABILITADOS=true PORT=3108 node dist/main.js &
+npm run test:postman -- --env-var baseUrl=http://localhost:3108
+```
+
+Con `NOTIFICACIONES_MODO=twilio` los mensajes son reales: `destino` debe ser un número verificado en la cuenta Trial.
 
 ## Referencias
 

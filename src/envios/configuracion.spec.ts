@@ -1,0 +1,58 @@
+import { leerConfiguracion } from './configuracion.js';
+
+const CREDENCIALES = {
+  TWILIO_ACCOUNT_SID: 'AC123',
+  TWILIO_AUTH_TOKEN: 'token',
+};
+
+describe('leerConfiguracion', () => {
+  it('usa el modo simulado si no hay credenciales de Twilio', () => {
+    expect(leerConfiguracion({}).modo).toBe('simulado');
+  });
+
+  it('usa Twilio si hay credenciales y no se pide un modo', () => {
+    const c = leerConfiguracion({ ...CREDENCIALES, TWILIO_SMS_FROM: '+1555' });
+    expect(c.modo).toBe('twilio');
+    expect(c.twilioSmsFrom).toBe('+1555');
+  });
+
+  it('respeta NOTIFICACIONES_MODO=simulado aunque haya credenciales', () => {
+    const c = leerConfiguracion({
+      ...CREDENCIALES,
+      NOTIFICACIONES_MODO: 'simulado',
+    });
+    expect(c.modo).toBe('simulado');
+  });
+
+  it('falla si se pide Twilio sin credenciales', () => {
+    expect(() => leerConfiguracion({ NOTIFICACIONES_MODO: 'twilio' })).toThrow(
+      /requiere TWILIO_ACCOUNT_SID/,
+    );
+  });
+
+  it('falla con un modo desconocido', () => {
+    expect(() => leerConfiguracion({ NOTIFICACIONES_MODO: 'correo' })).toThrow(
+      /inválido/,
+    );
+  });
+
+  it('trata los valores vacíos como ausentes', () => {
+    const c = leerConfiguracion({
+      TWILIO_ACCOUNT_SID: '  ',
+      TWILIO_AUTH_TOKEN: '',
+    });
+    expect(c.modo).toBe('simulado');
+    expect(c.twilioAccountSid).toBeUndefined();
+  });
+
+  it('habilita las pruebas solo con ENVIOS_PRUEBA_HABILITADOS=true', () => {
+    expect(leerConfiguracion({}).pruebasHabilitadas).toBe(false);
+    expect(
+      leerConfiguracion({ ENVIOS_PRUEBA_HABILITADOS: '1' }).pruebasHabilitadas,
+    ).toBe(false);
+    expect(
+      leerConfiguracion({ ENVIOS_PRUEBA_HABILITADOS: 'true' })
+        .pruebasHabilitadas,
+    ).toBe(true);
+  });
+});

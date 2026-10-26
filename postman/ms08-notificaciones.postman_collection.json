@@ -1,0 +1,310 @@
+{
+  "info": {
+    "name": "ms08 Notificaciones — integración",
+    "description": "Pruebas de integración de los envíos internos de ms08 contra el servicio en ejecución. En modo simulado no se envía nada; con NOTIFICACIONES_MODO=twilio llega un SMS real al número de `destino` (debe estar verificado en la cuenta de prueba de Twilio). Requiere ENVIOS_PRUEBA_HABILITADOS=true. El buzón `GET /interno/envios/simulados` solo existe en modo simulado.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Salud",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/salud"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 y servicio ms08', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.eql({ servicio: 'ms08', estado: 'ok' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prueba por SMS",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/prueba",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"canal\": \"sms\",\n  \"mensaje\": \"Acciones UD: prueba de integración (Postman)\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const cuerpo = pm.response.json();",
+              "pm.test('202 aceptado o simulado', () => {",
+              "  pm.response.to.have.status(202);",
+              "  pm.expect(['aceptado', 'simulado']).to.include(cuerpo.estado);",
+              "});",
+              "pm.test('tipo prueba por sms', () => {",
+              "  pm.expect(cuerpo.tipo).to.eql('prueba');",
+              "  pm.expect(cuerpo.canal).to.eql('sms');",
+              "});",
+              "pm.test('destino enmascarado', () => {",
+              "  const destino = pm.variables.get('destino');",
+              "  pm.expect(cuerpo.destino).to.not.eql(destino);",
+              "  pm.expect(cuerpo.destino).to.include('*');",
+              "  pm.expect(cuerpo.destino.slice(-4)).to.eql(destino.slice(-4));",
+              "});",
+              "pm.test('id y proveedorId presentes', () => {",
+              "  pm.expect(cuerpo.id).to.match(/^[0-9a-f-]{36}$/);",
+              "  pm.expect(cuerpo.proveedorId).to.be.a('string').and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prueba por WhatsApp",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/prueba",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"canal\": \"whatsapp\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('202 por whatsapp, o 503 si falta TWILIO_WHATSAPP_FROM', () => {",
+              "  pm.expect(pm.response.code).to.be.oneOf([202, 503]);",
+              "  if (pm.response.code === 202) {",
+              "    pm.expect(pm.response.json().canal).to.eql('whatsapp');",
+              "  }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Código MFA",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/mfa",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"codigo\": \"482913\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('202 tipo mfa por sms (canal por defecto)', () => {",
+              "  pm.response.to.have.status(202);",
+              "  const cuerpo = pm.response.json();",
+              "  pm.expect(cuerpo.tipo).to.eql('mfa');",
+              "  pm.expect(cuerpo.canal).to.eql('sms');",
+              "});",
+              "pm.test('la respuesta no devuelve el código', () => {",
+              "  pm.expect(pm.response.text()).to.not.include('482913');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Buzón simulado tiene el código MFA",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/interno/envios/simulados?destino={{destinoQuery}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "interno",
+            "envios",
+            "simulados"
+          ],
+          "query": [
+            {
+              "key": "destino",
+              "value": "{{destinoQuery}}"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "// El \"+\" sin codificar llega como espacio en la query.",
+              "pm.variables.set('destinoQuery', encodeURIComponent(pm.variables.get('destino')));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 en modo simulado, 404 en modo twilio', () => {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "  const mensajes = pm.response.json();",
+              "  pm.test('el más reciente es el código MFA enviado', () => {",
+              "    pm.expect(mensajes[0].destino).to.eql(pm.variables.get('destino'));",
+              "    pm.expect(mensajes[0].texto).to.include('482913');",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "MFA con código inválido",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/mfa",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"codigo\": \"12ab\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 por código mal formado', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().message.join(' ')).to.include('codigo');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "MFA con destino no E.164",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/mfa",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"3001234567\",\n  \"codigo\": \"123456\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 por destino sin indicativo', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().message.join(' ')).to.include('E.164');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prueba con canal desconocido",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/prueba",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"canal\": \"paloma\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 por canal fuera del contrato', () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prueba con campo extra",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/interno/envios/prueba",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destino\": \"{{destino}}\",\n  \"canal\": \"sms\",\n  \"prioridad\": \"alta\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 por campo no permitido', () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
