@@ -1,0 +1,30 @@
+# Calidad en cada PR hacia main, en los servidores de GitHub (no en la VPS):
+# tsc, oxlint, ESLint, Prettier, pruebas con cobertura, e2e, build e integración
+# Postman en modo simulado. Lo mismo que `make calidad integracion`.
+name: Calidad
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  calidad:
+    name: Linters y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Dependencias
+        run: make dependencias
+
+      - name: Calidad
+        run: make calidad
+
+      - name: Integración (Postman, modo simulado)
+        run: make integracion

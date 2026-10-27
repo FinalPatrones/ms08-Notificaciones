@@ -9,5 +9,11 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    coverage: {
+      // Todo src/, aunque una prueba no lo cargue; DoD: cobertura >= 80 %.
+      include: ['src/**/*.ts'],
+      exclude: ['src/main.ts', 'src/**/*.spec.ts'],
+      thresholds: { lines: 80 },
+    },
   },
 });

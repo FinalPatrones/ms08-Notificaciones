@@ -14,7 +14,8 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 ## Pendiente
 
 - [ ] Configurar `TWILIO_SMS_FROM` en Infisical (`/ms08`, Production) cuando la cuenta Trial tenga número; verificar los 5 números (equipo + docente) — PV-05.
-- [ ] Configurar `TWILIO_WHATSAPP_FROM` (sandbox `+14155238886`) y unir los números al sandbox de WhatsApp.
+- [x] 26-oct · `TWILIO_WHATSAPP_FROM=+14155238886` y modo `twilio` en Infisical (MFA por WhatsApp sandbox).
+- [ ] Unir al sandbox de WhatsApp los números del equipo y del docente (cada uno envía `join <palabra>`).
 - [ ] Poner `ENVIOS_PRUEBA_HABILITADOS` y `NOTIFICACIONES_MODO` en `/srv/acciones-ud/config/ms08.env` de la VPS (o en Infisical) — hoy en prod el endpoint de prueba queda apagado.
 - [ ] `POST /webhooks/twilio/estado` con validación de firma para registrar la entrega.
 - [ ] Historial de envíos en db03 (`mdb_notificaciones`) con estado de entrega; el código MFA nunca se guarda.
@@ -23,4 +24,4 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [ ] Consumidor de RabbitMQ en `/soporte` (empezando por `UsuarioRegistrado`), con deduplicación por `event_id`.
 - [ ] Plantillas por evento y canal.
 - [ ] Sacar `tsconfig.build.tsbuildinfo` del repositorio y agregarlo al `.gitignore`.
-- [ ] Agregar typecheck, lint y pruebas al workflow de CI antes del despliegue (hoy el CD solo construye y despliega).
+- [x] 25-oct · `Makefile` (`make calidad`, `make integracion`) y `.github/workflows/calidad.yml` en los PR hacia `main`.

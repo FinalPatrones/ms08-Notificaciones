@@ -25,6 +25,12 @@ Rama: `feat/ms08/notificaciones/envio-mfa-y-prueba` · Tarea S3-08 (HU-10 · RF-
 - Las credenciales de Twilio (`/ms08` en Infisical) son válidas: cuenta **Trial activa**.
 - La cuenta **no tiene número propio ni números verificados**. Sin `TWILIO_SMS_FROM` el SMS real responde 503; con número pero destino sin verificar, Twilio responde 21608 (→ 502). Queda en el backlog.
 
+## Actualización (misma fecha)
+
+- Linters y pruebas: `Makefile` (`make calidad`, `make integracion`) y `.github/workflows/calidad.yml` en los PR hacia `main` (runner de GitHub, Node 24).
+- La cobertura ahora se mide sobre todo `src/` (antes solo contaba los archivos que cargaban las pruebas unitarias, por eso salía 100 %) con umbral de 80 % de líneas: queda en 82 %. Los módulos de Nest se ejercitan en e2e, que no suma a ese número.
+- `make calidad` y `make integracion` pasaron (30 unitarias, 10 e2e, Postman 14/14).
+
 ## Verificación
 
 - `npm run typecheck`, `npm run lint` (oxlint + ESLint), `npm run format:check`: sin errores.

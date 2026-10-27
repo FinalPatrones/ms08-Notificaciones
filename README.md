@@ -100,7 +100,7 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 |---|---|
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Credenciales de ext05 (en Infisical). |
 | `TWILIO_SMS_FROM` | Número de Twilio que envía los SMS (E.164). **Pendiente:** la cuenta Trial aún no tiene número. |
-| `TWILIO_WHATSAPP_FROM` | Remitente de WhatsApp (sandbox: `+14155238886`). |
+| `TWILIO_WHATSAPP_FROM` | Remitente de WhatsApp (sandbox: `+14155238886`). En producción el MFA va por aquí mientras la cuenta sea Trial. |
 | `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
 | `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
 | `PORT` | Puerto HTTP (3000 por defecto). |
@@ -108,19 +108,17 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 ### Calidad
 
 ```bash
-npm run typecheck      # tsc --noEmit
-npm run lint           # oxlint + ESLint (typescript-eslint con tipos)
-npm run format:check   # Prettier
-npm run test:cov       # cobertura (DoD ≥ 80 %)
+make calidad   # tsc --noEmit + oxlint + ESLint (typescript-eslint) + Prettier + pruebas con cobertura >= 80 % + e2e + build
 ```
+
+Lo mismo corre en `.github/workflows/calidad.yml` en cada PR hacia `main` (servidores de GitHub, Node 24), junto con la integración Postman en modo simulado.
 
 ### Pruebas de integración (Postman)
 
 La colección `postman/ms08-notificaciones.postman_collection.json` prueba los envíos contra el servicio en ejecución:
 
 ```bash
-NOTIFICACIONES_MODO=simulado ENVIOS_PRUEBA_HABILITADOS=true PORT=3108 node dist/main.js &
-npm run test:postman -- --env-var baseUrl=http://localhost:3108
+make integracion   # compila, levanta ms08 simulado en el puerto 3108, corre la colección y lo detiene
 ```
 
 Con `NOTIFICACIONES_MODO=twilio` los mensajes son reales: `destino` debe ser un número verificado en la cuenta Trial.
