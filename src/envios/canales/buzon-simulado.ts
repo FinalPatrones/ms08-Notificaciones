@@ -6,6 +6,7 @@ export interface MensajeSimulado {
   canal: Canal;
   destino: string;
   texto: string;
+  asunto?: string;
   enviadoEn: string;
 }
 

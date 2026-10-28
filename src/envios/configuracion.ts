@@ -2,6 +2,7 @@
  * Configuración de los envíos leída del entorno. En la VPS las variables
  * llegan desde Infisical (prod, /ms08) a /srv/acciones-ud/config/ms08.env.
  */
+/** `twilio`: proveedores reales (Twilio para SMS y WhatsApp, Resend para correo). */
 export type ModoEnvio = 'twilio' | 'simulado';
 
 export interface ConfiguracionEnvios {
@@ -10,6 +11,8 @@ export interface ConfiguracionEnvios {
   twilioAuthToken?: string;
   twilioSmsFrom?: string;
   twilioWhatsappFrom?: string;
+  resendApiKey?: string;
+  resendFrom?: string;
   pruebasHabilitadas: boolean;
 }
 
@@ -46,6 +49,8 @@ export function leerConfiguracion(
     twilioAuthToken,
     twilioSmsFrom: vacioComoIndefinido(entorno.TWILIO_SMS_FROM),
     twilioWhatsappFrom: vacioComoIndefinido(entorno.TWILIO_WHATSAPP_FROM),
+    resendApiKey: vacioComoIndefinido(entorno.RESEND_API_KEY),
+    resendFrom: vacioComoIndefinido(entorno.RESEND_FROM),
     pruebasHabilitadas: entorno.ENVIOS_PRUEBA_HABILITADOS === 'true',
   };
 }

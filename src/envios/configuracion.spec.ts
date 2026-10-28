@@ -55,4 +55,14 @@ describe('leerConfiguracion', () => {
         .pruebasHabilitadas,
     ).toBe(true);
   });
+
+  it('lee la llave y el remitente de Resend', () => {
+    const c = leerConfiguracion({
+      RESEND_API_KEY: 're_llave',
+      RESEND_FROM: 'Acciones UD <no-reply@accionesud.online>',
+    });
+    expect(c.resendApiKey).toBe('re_llave');
+    expect(c.resendFrom).toBe('Acciones UD <no-reply@accionesud.online>');
+    expect(leerConfiguracion({}).resendApiKey).toBeUndefined();
+  });
 });

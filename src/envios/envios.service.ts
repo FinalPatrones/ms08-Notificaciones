@@ -22,11 +22,12 @@ import {
   CONFIGURACION_ENVIOS,
   type ConfiguracionEnvios,
 } from './configuracion.js';
+import type { EnvioDto } from './dto/envio.dto.js';
 import type { EnvioMfaDto } from './dto/envio-mfa.dto.js';
 import type { EnvioPruebaDto } from './dto/envio-prueba.dto.js';
 import { enmascararDestino } from './enmascarar.js';
 
-export type TipoEnvio = 'mfa' | 'prueba';
+export type TipoEnvio = 'mfa' | 'prueba' | 'demanda';
 
 export interface ResultadoEnvio {
   id: string;
@@ -58,7 +59,24 @@ export class EnviosService {
     const texto =
       `Acciones UD: tu código de verificación es ${dto.codigo}. ` +
       `Vence en ${MINUTOS_VIGENCIA_MFA} minutos. No lo compartas.`;
-    return this.enviar('mfa', dto.canal, dto.destino, texto);
+    return this.enviar(
+      'mfa',
+      dto.canal,
+      dto.destino,
+      texto,
+      'Acciones UD: código de verificación',
+    );
+  }
+
+  /** Envío bajo demanda (reportes, administración) con el texto del llamador. */
+  enviarBajoDemanda(dto: EnvioDto): Promise<ResultadoEnvio> {
+    return this.enviar(
+      'demanda',
+      dto.canal,
+      dto.destino,
+      dto.mensaje,
+      dto.asunto,
+    );
   }
 
   enviarPrueba(dto: EnvioPruebaDto): Promise<ResultadoEnvio> {
@@ -69,7 +87,13 @@ export class EnviosService {
     const texto =
       dto.mensaje ??
       'Acciones UD: mensaje de prueba del servicio de notificaciones.';
-    return this.enviar('prueba', dto.canal, dto.destino, texto);
+    return this.enviar(
+      'prueba',
+      dto.canal,
+      dto.destino,
+      texto,
+      'Acciones UD: mensaje de prueba',
+    );
   }
 
   /** Bandeja del modo simulado; solo existe con modo simulado y pruebas habilitadas. */
@@ -88,6 +112,7 @@ export class EnviosService {
     canal: Canal,
     destino: string,
     texto: string,
+    asunto?: string,
   ): Promise<ResultadoEnvio> {
     const adaptador = this.canales.get(canal);
     if (!adaptador) {
@@ -96,7 +121,7 @@ export class EnviosService {
     const id = randomUUID();
     const destinoVisible = enmascararDestino(destino);
     try {
-      const resultado = await adaptador.enviar(destino, texto);
+      const resultado = await adaptador.enviar(destino, texto, asunto);
       this.logger.log(
         `Envío ${id} (${tipo}) por ${canal} a ${destinoVisible}: ${resultado.proveedorId}`,
       );

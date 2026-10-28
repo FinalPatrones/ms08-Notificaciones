@@ -47,6 +47,7 @@ describe('EnviosService', () => {
     expect(enviar).toHaveBeenCalledWith(
       '+573001234567',
       expect.stringContaining('123456'),
+      'Acciones UD: código de verificación',
     );
     expect(enviar.mock.calls[0][1]).toContain('5 minutos');
     expect(resultado).toMatchObject({
@@ -120,7 +121,66 @@ describe('EnviosService', () => {
       mensaje: 'Hola equipo',
     });
 
-    expect(enviar).toHaveBeenCalledWith('+573001234567', 'Hola equipo');
+    expect(enviar).toHaveBeenCalledWith(
+      '+573001234567',
+      'Hola equipo',
+      'Acciones UD: mensaje de prueba',
+    );
+  });
+
+  it('envía bajo demanda por correo con el asunto del llamador', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 're_1', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('correo', enviar)],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    const resultado = await servicio.enviarBajoDemanda({
+      canal: 'correo',
+      destino: 'inversionista@ejemplo.com',
+      mensaje: 'Tu reporte está listo',
+      asunto: 'Reporte mensual',
+    });
+
+    expect(enviar).toHaveBeenCalledWith(
+      'inversionista@ejemplo.com',
+      'Tu reporte está listo',
+      'Reporte mensual',
+    );
+    expect(resultado).toMatchObject({
+      tipo: 'demanda',
+      canal: 'correo',
+      destino: 'in***@ejemplo.com',
+      estado: 'aceptado',
+      proveedorId: 're_1',
+    });
+  });
+
+  it('envía bajo demanda por WhatsApp sin asunto', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 'SM9', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('whatsapp', enviar)],
+      configuracion(false),
+      new BuzonSimulado(),
+    );
+
+    const resultado = await servicio.enviarBajoDemanda({
+      canal: 'whatsapp',
+      destino: '+573001234567',
+      mensaje: 'Tu orden fue ejecutada',
+    });
+
+    expect(enviar).toHaveBeenCalledWith(
+      '+573001234567',
+      'Tu orden fue ejecutada',
+      undefined,
+    );
+    expect(resultado.tipo).toBe('demanda');
   });
 
   it('responde 404 en las pruebas si están deshabilitadas', () => {
