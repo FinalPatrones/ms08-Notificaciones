@@ -2,18 +2,23 @@
  * Puerto de salida de ms08: cada canal (SMS, WhatsApp, correo…) es un
  * adaptador que cumple esta interfaz. Agregar un canal no toca el núcleo.
  */
-export const CANALES = ['sms', 'whatsapp'] as const;
+export const CANALES = ['sms', 'whatsapp', 'correo'] as const;
 export type Canal = (typeof CANALES)[number];
 
 export interface ResultadoCanal {
-  /** Identificador del mensaje en el proveedor (SID de Twilio) o uno local. */
+  /** Identificador del mensaje en el proveedor (SID de Twilio, id de Resend) o uno local. */
   proveedorId: string;
   simulado: boolean;
 }
 
 export interface CanalEnvio {
   readonly canal: Canal;
-  enviar(destino: string, texto: string): Promise<ResultadoCanal>;
+  /** `asunto` solo lo usa el correo; los canales de texto lo ignoran. */
+  enviar(
+    destino: string,
+    texto: string,
+    asunto?: string,
+  ): Promise<ResultadoCanal>;
 }
 
 export const CANALES_ENVIO = Symbol('CANALES_ENVIO');

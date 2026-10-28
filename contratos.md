@@ -15,7 +15,7 @@
 | GET | `/notificaciones` | JWT | Historial de notificaciones del usuario. |
 | GET | `/notificaciones/{id}` | JWT | Detalle y estado de entrega. |
 | POST | `/interno/envios/mfa` | Interno (solo ms01) | Envío inmediato del código MFA. |
-| POST | `/interno/envios` | Interno | Envío bajo demanda (reportes, administración). |
+| POST | `/interno/envios` | Interno | Envío bajo demanda por SMS, WhatsApp o correo (reportes, administración). |
 | POST | `/interno/envios/prueba` | Interno · solo con `ENVIOS_PRUEBA_HABILITADOS=true` | Envía un mensaje de prueba por un canal para verificar la integración. Apagado responde 404. |
 | GET | `/interno/envios/simulados?destino=` | Interno · solo en modo simulado con `ENVIOS_PRUEBA_HABILITADOS=true` | Buzón en memoria (últimos 50) de lo que "envió" el modo simulado; las pruebas de integración leen aquí el código MFA. En cualquier otro caso responde 404. |
 | GET, PUT | `/admin/plantillas/{id}` | JWT · administrador | Consulta o edita una plantilla. |
@@ -25,13 +25,27 @@
 
 ### Esquemas implementados (25-oct-2026)
 
+Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Resend, ext06) con `destino` como correo electrónico. El `destino` se valida según el `canal` del mismo cuerpo.
+
+**`POST /interno/envios`** — envío bajo demanda (27-oct-2026).
+
+```json
+{ "canal": "correo", "destino": "inversionista@ejemplo.com", "asunto": "Tu reporte mensual", "mensaje": "Hola, tu reporte está listo." }
+```
+
+```json
+{ "canal": "whatsapp", "destino": "+573001234567", "mensaje": "Acciones UD: tu orden fue ejecutada." }
+```
+
+- `mensaje`: 1–1600 caracteres (máximo de Twilio por mensaje). `asunto`: 1–200 caracteres, obligatorio en `correo`; SMS y WhatsApp no lo usan.
+
 **`POST /interno/envios/mfa`** — solo ms01.
 
 ```json
 { "destino": "+573001234567", "codigo": "123456", "canal": "sms" }
 ```
 
-- `destino`: teléfono E.164. `codigo`: 6 dígitos. `canal`: `sms` (por defecto) o `whatsapp`.
+- `destino`: teléfono E.164 (o correo si `canal` es `correo`). `codigo`: 6 dígitos. `canal`: `sms` (por defecto), `whatsapp` o `correo` (asunto "Acciones UD: código de verificación").
 
 **`POST /interno/envios/prueba`**
 
@@ -39,29 +53,29 @@
 { "destino": "+573001234567", "canal": "whatsapp", "mensaje": "opcional, 1–300 caracteres" }
 ```
 
-**Respuesta de ambos (202 Accepted)**
+**Respuesta de los tres (202 Accepted)**
 
 ```json
 {
   "id": "uuid del envío",
-  "tipo": "mfa | prueba",
-  "canal": "sms | whatsapp",
-  "destino": "+57******4567",
+  "tipo": "demanda | mfa | prueba",
+  "canal": "sms | whatsapp | correo",
+  "destino": "+57******4567 | in***@ejemplo.com",
   "estado": "aceptado | simulado",
-  "proveedorId": "SID de Twilio, o SIM-<uuid> en modo simulado"
+  "proveedorId": "SID de Twilio, id de Resend, o SIM-<uuid> en modo simulado"
 }
 ```
 
-**`GET /interno/envios/simulados`** (200): lista del más reciente al más antiguo de `{ proveedorId, canal, destino, texto, enviadoEn }`. El `destino` va completo y codificado en la URL (`%2B57…`), porque un `+` sin codificar llega como espacio.
+**`GET /interno/envios/simulados`** (200): lista del más reciente al más antiguo de `{ proveedorId, canal, destino, texto, asunto?, enviadoEn }`; `destino` acepta teléfono o correo. El `destino` va completo y codificado en la URL (`%2B57…`), porque un `+` sin codificar llega como espacio.
 
-`aceptado` significa que Twilio recibió el mensaje; la entrega se confirmará por `/webhooks/twilio/estado` (pendiente). La respuesta nunca incluye el código MFA ni el teléfono completo.
+`aceptado` significa que el proveedor (Twilio o Resend) recibió el mensaje; la entrega se confirmará por `/webhooks/twilio/estado` (pendiente). La respuesta nunca incluye el código MFA ni el teléfono completo.
 
 | Código | Cuándo |
 |---|---|
-| 400 | Cuerpo inválido o con campos fuera del contrato. |
+| 400 | Cuerpo inválido o con campos fuera del contrato (destino que no corresponde al canal, correo sin asunto). |
 | 404 | `/prueba` con `ENVIOS_PRUEBA_HABILITADOS` distinto de `true`. |
-| 502 | Twilio rechazó el envío; el cuerpo trae `codigoProveedor`. |
-| 503 | El canal no tiene remitente configurado (`TWILIO_SMS_FROM` o `TWILIO_WHATSAPP_FROM`). |
+| 502 | El proveedor rechazó el envío; el cuerpo trae `codigoProveedor` (numérico en Twilio, p. ej. 21654; nombre en Resend, p. ej. `validation_error`). |
+| 503 | Al canal le falta configuración (`TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM`, `RESEND_API_KEY` o `RESEND_FROM`). |
 
 ## Eventos consumidos (RabbitMQ, vhost `/soporte`)
 
@@ -88,4 +102,4 @@ Ninguno.
 | ID | API | Uso |
 |---|---|---|
 | ext05 | Twilio | SMS, WhatsApp y callbacks de estado de entrega. |
-| ext06 | SendGrid | Correo transaccional (resúmenes, confirmaciones, reportes). |
+| ext06 | Resend | Correo transaccional (resúmenes, confirmaciones, reportes) desde `no-reply@accionesud.online`. Reemplaza a SendGrid desde el 27-oct. |

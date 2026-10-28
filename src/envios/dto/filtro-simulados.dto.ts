@@ -1,11 +1,15 @@
-import { IsOptional, Matches } from 'class-validator';
-import { TELEFONO_E164 } from './envio-mfa.dto.js';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional } from 'class-validator';
+import { EsDestinoDelCanal } from './destino.js';
 
-/** Query de `GET /interno/envios/simulados`. */
+/** Query de `GET /interno/envios/simulados`: teléfono E.164 o correo. */
 export class FiltroSimuladosDto {
-  @IsOptional()
-  @Matches(TELEFONO_E164, {
-    message: 'destino debe ser un teléfono en formato E.164 (+573001234567)',
+  @ApiPropertyOptional({
+    description:
+      'Teléfono E.164 o correo, codificado en la URL (`%2B57…`): un "+" sin codificar llega como espacio.',
+    example: '+573001234567',
   })
+  @IsOptional()
+  @EsDestinoDelCanal()
   destino?: string;
 }
