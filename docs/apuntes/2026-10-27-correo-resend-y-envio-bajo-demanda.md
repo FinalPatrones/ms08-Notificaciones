@@ -27,3 +27,24 @@ Si falta alguna de las dos, el canal `correo` responde 503 y los demás canales 
 - Prueba real en local con `NOTIFICACIONES_MODO=twilio`:
   - Correo a `dmballesterosm@gmail.com`: **202**, aceptado por Resend.
   - WhatsApp a +573192075462: **502** con `codigoProveedor` 21654. La sesión de 24 h del sandbox estaba vencida (ver `2026-10-26-twilio-trial-y-sandbox.md`). El código del canal no cambió.
+
+## Documentación OpenAPI (misma rama)
+
+Se hizo en la misma rama porque documenta los endpoints nuevos, que aún no tienen commit.
+
+- **Herramienta:** `@nestjs/swagger` 12.0.5. Se usan `@ApiProperty` explícitos y no el plugin del CLI de Nest: las pruebas con Vitest no pasan por ese plugin, y la especificación saldría vacía en ellas.
+- **Rutas:**
+  - `GET /docs/openapi.json` y `GET /docs/` (Swagger UI);
+  - `/docs-json`, `/docs-yaml` y `/api-json` cerradas (404);
+  - `GET /` excluido de la documentación.
+- **`/docs` sin barra:** redirige a `/docs/` con el prefijo de `X-Forwarded-Prefix` (solo `/[a-z0-9-]+`, para que no sirva como redirección abierta). Sin la redirección, los recursos relativos de la UI se cargarían desde la raíz.
+- **Contenido:**
+  - servidores `/api` y `/`;
+  - esquema `bearer` `jwt` (ningún endpoint lo usa todavía);
+  - grupo "Interno · solo red backend";
+  - cada operación con resumen y sus 400, 404, 502 y 503;
+  - ejemplos con datos ficticios.
+- **Verificación:**
+  - `make calidad`: 56 pruebas unitarias (96 % de líneas) y 24 e2e, entre ellas `test/docs.e2e-spec.ts`;
+  - Postman: 14 peticiones y 22 aserciones, con la petición nueva "Documentación OpenAPI";
+  - con inf01 local (`make gateway`), `/ms08/docs/` responde 200.
