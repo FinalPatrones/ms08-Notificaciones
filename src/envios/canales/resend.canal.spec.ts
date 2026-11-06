@@ -33,6 +33,19 @@ describe('ResendCanal', () => {
     });
   });
 
+  it('incluye la versión HTML cuando la hay', async () => {
+    const http = vi.fn().mockResolvedValue(respuesta(200, { id: 're_3' }));
+    const canal = new ResendCanal('re_llave', REMITENTE, http);
+
+    await canal.enviar('ana@ejemplo.com', 'texto', 'Asunto', '<p>hola</p>');
+
+    const cuerpo = JSON.parse(
+      (http.mock.calls[0] as [string, RequestInit])[1].body as string,
+    );
+    expect(cuerpo.html).toBe('<p>hola</p>');
+    expect(cuerpo.text).toBe('texto');
+  });
+
   it('usa el asunto por defecto si no se envía', async () => {
     const http = vi.fn().mockResolvedValue(respuesta(200, { id: 're_2' }));
     const canal = new ResendCanal('re_llave', REMITENTE, http);

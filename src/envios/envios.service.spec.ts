@@ -44,12 +44,15 @@ describe('EnviosService', () => {
       canal: 'sms',
     });
 
+    // Por SMS solo va el texto, formal y sin asunto ni HTML.
     expect(enviar).toHaveBeenCalledWith(
       '+573001234567',
       expect.stringContaining('123456'),
-      'Acciones UD: código de verificación',
+      undefined,
+      undefined,
     );
     expect(enviar.mock.calls[0][1]).toContain('5 minutos');
+    expect(enviar.mock.calls[0][1]).toContain('su código');
     expect(resultado).toMatchObject({
       tipo: 'mfa',
       canal: 'sms',
@@ -58,6 +61,30 @@ describe('EnviosService', () => {
       proveedorId: 'SM1',
     });
     expect(resultado.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('por correo envía el código con la plantilla HTML y su alternativa en texto', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 're_1', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('correo', enviar)],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await servicio.enviarMfa({
+      destino: 'ana@ejemplo.com',
+      codigo: '482913',
+      canal: 'correo',
+    });
+
+    const [destino, texto, asunto, html] = enviar.mock.calls[0] as string[];
+    expect(destino).toBe('ana@ejemplo.com');
+    expect(asunto).toBe('Acciones UD: su código de verificación');
+    expect(texto).toContain('482913');
+    expect(html).toContain('482913');
+    expect(html).toContain('<!doctype html>');
   });
 
   it('nunca escribe el código MFA en los logs', async () => {
@@ -125,6 +152,7 @@ describe('EnviosService', () => {
       '+573001234567',
       'Hola equipo',
       'Acciones UD: mensaje de prueba',
+      undefined,
     );
   });
 
@@ -149,6 +177,7 @@ describe('EnviosService', () => {
       'inversionista@ejemplo.com',
       'Tu reporte está listo',
       'Reporte mensual',
+      undefined,
     );
     expect(resultado).toMatchObject({
       tipo: 'demanda',
@@ -178,6 +207,7 @@ describe('EnviosService', () => {
     expect(enviar).toHaveBeenCalledWith(
       '+573001234567',
       'Tu orden fue ejecutada',
+      undefined,
       undefined,
     );
     expect(resultado.tipo).toBe('demanda');

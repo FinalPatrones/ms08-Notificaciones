@@ -26,6 +26,7 @@ import type { EnvioDto } from './dto/envio.dto.js';
 import type { EnvioMfaDto } from './dto/envio-mfa.dto.js';
 import type { EnvioPruebaDto } from './dto/envio-prueba.dto.js';
 import { enmascararDestino } from './enmascarar.js';
+import { correoCodigo, textoCodigo } from './plantillas/correo-codigo.js';
 
 export type TipoEnvio = 'mfa' | 'prueba' | 'demanda';
 
@@ -54,17 +55,28 @@ export class EnviosService {
     this.canales = new Map(canales.map((c) => [c.canal, c]));
   }
 
-  /** Envío inmediato del código MFA. El código no se registra en ningún log. */
+  /**
+   * Envío inmediato del código MFA. Por correo va con la plantilla HTML de la marca
+   * y su alternativa en texto; por SMS o WhatsApp, solo el texto. El código no se
+   * registra en ningún log.
+   */
   enviarMfa(dto: EnvioMfaDto): Promise<ResultadoEnvio> {
-    const texto =
-      `Acciones UD: tu código de verificación es ${dto.codigo}. ` +
-      `Vence en ${MINUTOS_VIGENCIA_MFA} minutos. No lo compartas.`;
+    if (dto.canal === 'correo') {
+      const correo = correoCodigo(dto.codigo, MINUTOS_VIGENCIA_MFA);
+      return this.enviar(
+        'mfa',
+        dto.canal,
+        dto.destino,
+        correo.texto,
+        correo.asunto,
+        correo.html,
+      );
+    }
     return this.enviar(
       'mfa',
       dto.canal,
       dto.destino,
-      texto,
-      'Acciones UD: código de verificación',
+      textoCodigo(dto.codigo, MINUTOS_VIGENCIA_MFA),
     );
   }
 
@@ -113,6 +125,7 @@ export class EnviosService {
     destino: string,
     texto: string,
     asunto?: string,
+    html?: string,
   ): Promise<ResultadoEnvio> {
     const adaptador = this.canales.get(canal);
     if (!adaptador) {
@@ -121,7 +134,7 @@ export class EnviosService {
     const id = randomUUID();
     const destinoVisible = enmascararDestino(destino);
     try {
-      const resultado = await adaptador.enviar(destino, texto, asunto);
+      const resultado = await adaptador.enviar(destino, texto, asunto, html);
       this.logger.log(
         `Envío ${id} (${tipo}) por ${canal} a ${destinoVisible}: ${resultado.proveedorId}`,
       );
