@@ -28,6 +28,7 @@ export class ResendCanal implements CanalEnvio {
     destino: string,
     texto: string,
     asunto?: string,
+    html?: string,
   ): Promise<ResultadoCanal> {
     if (!this.apiKey || !this.remitente) {
       throw new CanalNoConfiguradoError(
@@ -48,6 +49,7 @@ export class ResendCanal implements CanalEnvio {
           to: [destino],
           subject: asunto ?? ASUNTO_POR_DEFECTO,
           text: texto,
+          ...(html === undefined ? {} : { html }),
         }),
       });
     } catch (error) {

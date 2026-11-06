@@ -13,11 +13,15 @@ export interface ResultadoCanal {
 
 export interface CanalEnvio {
   readonly canal: Canal;
-  /** `asunto` solo lo usa el correo; los canales de texto lo ignoran. */
+  /**
+   * `asunto` y `html` solo los usa el correo (el `texto` queda como alternativa en
+   * texto plano); los canales de texto los ignoran.
+   */
   enviar(
     destino: string,
     texto: string,
     asunto?: string,
+    html?: string,
   ): Promise<ResultadoCanal>;
 }
 

@@ -21,6 +21,7 @@ export class SimuladoCanal implements CanalEnvio {
     destino: string,
     texto: string,
     asunto?: string,
+    html?: string,
   ): Promise<ResultadoCanal> {
     const proveedorId = `SIM-${randomUUID()}`;
     this.buzon?.guardar({
@@ -29,6 +30,7 @@ export class SimuladoCanal implements CanalEnvio {
       destino,
       texto,
       ...(asunto === undefined ? {} : { asunto }),
+      ...(html === undefined ? {} : { html }),
       enviadoEn: new Date().toISOString(),
     });
     this.logger.log(

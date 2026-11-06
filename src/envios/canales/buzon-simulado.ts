@@ -7,6 +7,8 @@ export interface MensajeSimulado {
   destino: string;
   texto: string;
   asunto?: string;
+  /** Versión HTML del correo (solo canal correo). */
+  html?: string;
   enviadoEn: string;
 }
 
