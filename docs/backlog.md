@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 05-nov · Canal `telegram` (ext08) y bot con long polling que completa la vinculación con ms01. Apunte `2026-11-05-canal-telegram.md`.
 - [x] 25-oct · `POST /interno/envios/mfa` (SMS/WhatsApp por Twilio o simulado) — S3-08.
 - [x] 25-oct · `POST /interno/envios/prueba` con interruptor `ENVIOS_PRUEBA_HABILITADOS`.
 - [x] 25-oct · Segundo linter (ESLint + typescript-eslint) y colección Postman.
@@ -22,7 +23,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [ ] `POST /webhooks/twilio/estado` con validación de firma para registrar la entrega.
 - [ ] Historial de envíos en db03 (`mdb_notificaciones`) con estado de entrega; el código MFA nunca se guarda.
 - [ ] Límite de envíos MFA por destino (evitar abuso de cuota de Twilio).
-- [ ] Subir `RESEND_API_KEY` y `RESEND_FROM` a Infisical `/ms08` con `ProyectoFinal/docs/despliegue/infisical-resend.sh` (el asistente no tiene sesión de Infisical).
+- [x] 27-oct · `RESEND_API_KEY` y `RESEND_FROM` en Infisical `/ms08` (Production).
 - [ ] Correo en HTML con plantilla (hoy solo texto plano) y webhook de entrega de Resend.
 - [ ] Consumidor de RabbitMQ en `/soporte` (empezando por `UsuarioRegistrado`), con deduplicación por `event_id`.
 - [ ] Plantillas por evento y canal.

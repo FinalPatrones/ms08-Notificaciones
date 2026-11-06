@@ -1,12 +1,12 @@
 /**
- * Puerto de salida de ms08: cada canal (SMS, WhatsApp, correo…) es un
+ * Puerto de salida de ms08: cada canal (SMS, WhatsApp, correo, Telegram…) es un
  * adaptador que cumple esta interfaz. Agregar un canal no toca el núcleo.
  */
-export const CANALES = ['sms', 'whatsapp', 'correo'] as const;
+export const CANALES = ['sms', 'whatsapp', 'correo', 'telegram'] as const;
 export type Canal = (typeof CANALES)[number];
 
 export interface ResultadoCanal {
-  /** Identificador del mensaje en el proveedor (SID de Twilio, id de Resend) o uno local. */
+  /** Identificador del mensaje en el proveedor (SID de Twilio, id de Resend, mensaje de Telegram) o uno local. */
   proveedorId: string;
   simulado: boolean;
 }

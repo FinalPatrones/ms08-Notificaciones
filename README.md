@@ -8,7 +8,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Dominio | Transparencia |
 | Lenguaje / framework | TypeScript (Node.js) · NestJS |
 | Almacenamiento | db03 MongoDB (`mdb_notificaciones`) |
-| Externos | ext05 Twilio (SMS y WhatsApp) · ext06 SendGrid (correo) |
+| Externos | ext05 Twilio (SMS y WhatsApp) · ext06 Resend (correo) · ext08 Telegram |
 | Contratos | [contratos.md](contratos.md) (borrador) |
 | Estado | Envío de código MFA y endpoint de prueba (SMS/WhatsApp por Twilio o simulado); sin consumo de eventos todavía |
 
@@ -101,6 +101,9 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Credenciales de ext05 (en Infisical). |
 | `TWILIO_SMS_FROM` | Número de Twilio que envía los SMS (E.164). **Pendiente:** la cuenta Trial aún no tiene número. |
 | `TWILIO_WHATSAPP_FROM` | Remitente de WhatsApp (sandbox: `+14155238886`). En producción el MFA va por aquí mientras la cuenta sea Trial. |
+| `TELEGRAM_ACTIVO` | `true` enciende el canal y el bot (Infisical `/compartidos`); cualquier otro valor lo apaga. |
+| `TELEGRAM_BOT_TOKEN` | Token de ext08 (Infisical `/ms08`). Nunca se registra. |
+| `MS01_URL` | ms01, para completar la vinculación (`http://ms01:8080` por defecto). |
 | `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
 | `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
 | `PORT` | Puerto HTTP (3000 por defecto). |

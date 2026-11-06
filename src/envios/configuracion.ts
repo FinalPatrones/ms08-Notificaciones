@@ -2,7 +2,7 @@
  * Configuración de los envíos leída del entorno. En la VPS las variables
  * llegan desde Infisical (prod, /ms08) a /srv/acciones-ud/config/ms08.env.
  */
-/** `twilio`: proveedores reales (Twilio para SMS y WhatsApp, Resend para correo). */
+/** `twilio`: proveedores reales (Twilio para SMS y WhatsApp, Resend para correo, Bot API para Telegram). */
 export type ModoEnvio = 'twilio' | 'simulado';
 
 export interface ConfiguracionEnvios {
@@ -13,6 +13,10 @@ export interface ConfiguracionEnvios {
   twilioWhatsappFrom?: string;
   resendApiKey?: string;
   resendFrom?: string;
+  /** Interruptor único del canal (`TELEGRAM_ACTIVO`, Infisical `/compartidos`). */
+  telegramActivo: boolean;
+  telegramBotToken?: string;
+  ms01Url: string;
   pruebasHabilitadas: boolean;
 }
 
@@ -51,6 +55,9 @@ export function leerConfiguracion(
     twilioWhatsappFrom: vacioComoIndefinido(entorno.TWILIO_WHATSAPP_FROM),
     resendApiKey: vacioComoIndefinido(entorno.RESEND_API_KEY),
     resendFrom: vacioComoIndefinido(entorno.RESEND_FROM),
+    telegramActivo: entorno.TELEGRAM_ACTIVO === 'true',
+    telegramBotToken: vacioComoIndefinido(entorno.TELEGRAM_BOT_TOKEN),
+    ms01Url: vacioComoIndefinido(entorno.MS01_URL) ?? 'http://ms01:8080',
     pruebasHabilitadas: entorno.ENVIOS_PRUEBA_HABILITADOS === 'true',
   };
 }

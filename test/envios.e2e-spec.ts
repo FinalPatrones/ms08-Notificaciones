@@ -273,7 +273,7 @@ describe('Envíos internos (e2e)', () => {
     it('GET /interno/envios/simulados valida el destino', async () => {
       await request(app.getHttpServer())
         .get('/interno/envios/simulados')
-        .query({ destino: '300' })
+        .query({ destino: 'abc' })
         .expect(400);
     });
   });
