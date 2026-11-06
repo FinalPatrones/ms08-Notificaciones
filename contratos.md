@@ -15,7 +15,7 @@
 | GET | `/notificaciones` | JWT | Historial de notificaciones del usuario. |
 | GET | `/notificaciones/{id}` | JWT | Detalle y estado de entrega. |
 | POST | `/interno/envios/mfa` | Interno (solo ms01) | Envío inmediato del código MFA. |
-| POST | `/interno/envios` | Interno | Envío bajo demanda por SMS, WhatsApp o correo (reportes, administración). |
+| POST | `/interno/envios` | Interno | Envío bajo demanda por SMS, WhatsApp, correo o Telegram (reportes, administración). |
 | POST | `/interno/envios/prueba` | Interno · solo con `ENVIOS_PRUEBA_HABILITADOS=true` | Envía un mensaje de prueba por un canal para verificar la integración. Apagado responde 404. |
 | GET | `/interno/envios/simulados?destino=` | Interno · solo en modo simulado con `ENVIOS_PRUEBA_HABILITADOS=true` | Buzón en memoria (últimos 50) de lo que "envió" el modo simulado; las pruebas de integración leen aquí el código MFA. En cualquier otro caso responde 404. |
 | GET, PUT | `/admin/plantillas/{id}` | JWT · administrador | Consulta o edita una plantilla. |
@@ -25,7 +25,7 @@
 
 ### Esquemas implementados (25-oct-2026)
 
-Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Resend, ext06) con `destino` como correo electrónico. El `destino` se valida según el `canal` del mismo cuerpo.
+Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Resend, ext06) con `destino` como correo electrónico; `telegram` (ext08) con `destino` como `chat_id` (lo entrega ms01 en `GET /interno/usuarios/{id}/telegram`). El `destino` se valida según el `canal` del mismo cuerpo.
 
 **`POST /interno/envios`** — envío bajo demanda (27-oct-2026).
 
@@ -59,7 +59,7 @@ Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Re
 {
   "id": "uuid del envío",
   "tipo": "demanda | mfa | prueba",
-  "canal": "sms | whatsapp | correo",
+  "canal": "sms | whatsapp | correo | telegram",
   "destino": "+57******4567 | in***@ejemplo.com",
   "estado": "aceptado | simulado",
   "proveedorId": "SID de Twilio, id de Resend, o SIM-<uuid> en modo simulado"
@@ -75,7 +75,7 @@ Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Re
 | 400 | Cuerpo inválido o con campos fuera del contrato (destino que no corresponde al canal, correo sin asunto). |
 | 404 | `/prueba` con `ENVIOS_PRUEBA_HABILITADOS` distinto de `true`. |
 | 502 | El proveedor rechazó el envío; el cuerpo trae `codigoProveedor` (numérico en Twilio, p. ej. 21654; nombre en Resend, p. ej. `validation_error`). |
-| 503 | Al canal le falta configuración (`TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM`, `RESEND_API_KEY` o `RESEND_FROM`). |
+| 503 | Al canal le falta configuración (`TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM`, `RESEND_API_KEY`, `RESEND_FROM` o `TELEGRAM_BOT_TOKEN` con `TELEGRAM_ACTIVO=true`). |
 
 ## Eventos consumidos (RabbitMQ, vhost `/soporte`)
 
@@ -102,4 +102,5 @@ Ninguno.
 | ID | API | Uso |
 |---|---|---|
 | ext05 | Twilio | SMS, WhatsApp y callbacks de estado de entrega. |
+| ext08 | Telegram Bot API | Envío (`sendMessage`) y lectura del bot por long polling (`getUpdates`). Sin webhook. |
 | ext06 | Resend | Correo transaccional (resúmenes, confirmaciones, reportes) desde `no-reply@accionesud.online`. Reemplaza a SendGrid desde el 27-oct. |

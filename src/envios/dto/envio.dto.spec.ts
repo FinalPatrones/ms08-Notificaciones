@@ -72,13 +72,13 @@ describe('EnvioDto', () => {
 });
 
 describe('FiltroSimuladosDto', () => {
-  it('acepta teléfono o correo y rechaza lo demás', async () => {
+  it('acepta teléfono, correo o chat y rechaza lo demás', async () => {
     expect(await errores(FiltroSimuladosDto, {})).toEqual([]);
     expect(
       await errores(FiltroSimuladosDto, { destino: 'a@ejemplo.com' }),
     ).toEqual([]);
-    expect(await errores(FiltroSimuladosDto, { destino: '300' })).toContain(
-      'destino debe ser un teléfono en formato E.164 (+573001234567) o un correo',
+    expect(await errores(FiltroSimuladosDto, { destino: 'abc' })).toContain(
+      'destino debe ser un teléfono en formato E.164 (+573001234567), un correo o un chat de Telegram',
     );
   });
 });

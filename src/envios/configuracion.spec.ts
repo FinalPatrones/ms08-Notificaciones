@@ -6,6 +6,22 @@ const CREDENCIALES = {
 };
 
 describe('leerConfiguracion', () => {
+  it('Telegram queda apagado salvo TELEGRAM_ACTIVO=true', () => {
+    expect(leerConfiguracion({}).telegramActivo).toBe(false);
+    expect(leerConfiguracion({ TELEGRAM_ACTIVO: 'false' }).telegramActivo).toBe(
+      false,
+    );
+    const c = leerConfiguracion({
+      TELEGRAM_ACTIVO: 'true',
+      TELEGRAM_BOT_TOKEN: '123:abc',
+      MS01_URL: 'http://otro:1',
+    });
+    expect(c.telegramActivo).toBe(true);
+    expect(c.telegramBotToken).toBe('123:abc');
+    expect(c.ms01Url).toBe('http://otro:1');
+    expect(leerConfiguracion({}).ms01Url).toBeUndefined();
+  });
+
   it('usa el modo simulado si no hay credenciales de Twilio', () => {
     expect(leerConfiguracion({}).modo).toBe('simulado');
   });

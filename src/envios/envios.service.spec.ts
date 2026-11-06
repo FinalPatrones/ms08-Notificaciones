@@ -22,7 +22,11 @@ function configuracion(
   pruebasHabilitadas = true,
   modo: ConfiguracionEnvios['modo'] = 'twilio',
 ): ConfiguracionEnvios {
-  return { modo, pruebasHabilitadas };
+  return {
+    modo,
+    pruebasHabilitadas,
+    telegramActivo: false,
+  };
 }
 
 describe('EnviosService', () => {

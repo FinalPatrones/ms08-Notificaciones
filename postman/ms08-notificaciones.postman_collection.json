@@ -288,6 +288,68 @@
       ]
     },
     {
+      "name": "Envío bajo demanda por Telegram",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/interno/envios",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"canal\": \"telegram\", \"destino\": \"987654321\", \"mensaje\": \"Acciones UD: tu orden fue ejecutada.\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('responde 202', () => pm.response.to.have.status(202));",
+              "pm.test('canal telegram con el chat enmascarado', () => {",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.canal).to.eql('telegram');",
+              "  pm.expect(r.destino).to.eql('***');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Telegram con un teléfono como destino",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/interno/envios",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"canal\": \"telegram\", \"destino\": \"+573001234567\", \"mensaje\": \"hola\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('explica que espera un chat_id', () => {",
+              "  pm.expect(JSON.stringify(pm.response.json().message)).to.include('chat_id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Envío por correo sin asunto",
       "request": {
         "method": "POST",

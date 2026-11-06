@@ -46,11 +46,11 @@ function RespuestasDeEnvio(): MethodDecorator {
     })(objetivo, propiedad, descriptor);
     ApiBadGatewayResponse({
       type: ErrorProveedorRespuesta,
-      description: 'Twilio o Resend rechazó el envío.',
+      description: 'Twilio, Resend o Telegram rechazó el envío.',
     })(objetivo, propiedad, descriptor);
     ApiServiceUnavailableResponse({
       description:
-        'Al canal le falta configuración (TWILIO_SMS_FROM, TWILIO_WHATSAPP_FROM, RESEND_API_KEY o RESEND_FROM).',
+        'Al canal le falta configuración (TWILIO_SMS_FROM, TWILIO_WHATSAPP_FROM, RESEND_API_KEY, RESEND_FROM o TELEGRAM_BOT_TOKEN con TELEGRAM_ACTIVO=true).',
     })(objetivo, propiedad, descriptor);
   };
 }
@@ -64,11 +64,11 @@ function RespuestasDeEnvio(): MethodDecorator {
 export class EnviosController {
   constructor(private readonly envios: EnviosService) {}
 
-  /** Envío bajo demanda por SMS, WhatsApp o correo. */
+  /** Envío bajo demanda por SMS, WhatsApp, correo o Telegram. */
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
-    summary: 'Envío bajo demanda por SMS, WhatsApp o correo',
+    summary: 'Envío bajo demanda por SMS, WhatsApp, correo o Telegram',
     description:
       'Para reportes y administración. El correo exige `asunto`. WhatsApp sandbox solo acepta texto libre durante 24 h después de que el usuario escribe al sandbox (si no, 502 con 21654).',
   })

@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { BotTelegram } from '../telegram/bot-telegram.js';
 import twilio from 'twilio';
 import { BuzonSimulado } from './canales/buzon-simulado.js';
 import { CANALES, type CanalEnvio, CANALES_ENVIO } from './canales/canal.js';
 import { ResendCanal } from './canales/resend.canal.js';
 import { SimuladoCanal } from './canales/simulado.canal.js';
+import { TelegramCanal } from './canales/telegram.canal.js';
 import {
   CLIENTE_TWILIO,
   type ClienteTwilio,
@@ -44,8 +46,16 @@ import { EnviosService } from './envios.service.js';
               new TwilioCanal('sms', cliente, c.twilioSmsFrom),
               new TwilioCanal('whatsapp', cliente, c.twilioWhatsappFrom),
               new ResendCanal(c.resendApiKey, c.resendFrom),
+              new TelegramCanal(
+                c.telegramActivo ? c.telegramBotToken : undefined,
+              ),
             ]
           : CANALES.map((canal) => new SimuladoCanal(canal, buzon)),
+    },
+    {
+      provide: BotTelegram,
+      inject: [CONFIGURACION_ENVIOS],
+      useFactory: (c: ConfiguracionEnvios) => new BotTelegram(c),
     },
   ],
 })

@@ -14,7 +14,7 @@ export function crearDocumento(app: INestApplication): OpenAPIObject {
   const configuracion = new DocumentBuilder()
     .setTitle('ms08 · Notificaciones')
     .setDescription(
-      'Envíos por SMS y WhatsApp (Twilio, ext05) y por correo (Resend, ext06). ' +
+      'Envíos por SMS y WhatsApp (Twilio, ext05), por correo (Resend, ext06) y por Telegram (ext08). ' +
         'Las rutas `/interno/*` solo existen en la red `backend`: inf01 no las publica.',
     )
     .setVersion('0.0.1')
