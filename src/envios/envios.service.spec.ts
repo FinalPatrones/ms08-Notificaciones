@@ -26,7 +26,6 @@ function configuracion(
     modo,
     pruebasHabilitadas,
     telegramActivo: false,
-    ms01Url: 'http://ms01:8080',
   };
 }
 

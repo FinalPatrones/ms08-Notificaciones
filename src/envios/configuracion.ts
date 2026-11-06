@@ -16,7 +16,8 @@ export interface ConfiguracionEnvios {
   /** Interruptor único del canal (`TELEGRAM_ACTIVO`, Infisical `/compartidos`). */
   telegramActivo: boolean;
   telegramBotToken?: string;
-  ms01Url: string;
+  /** Base de ms01 para completar la vinculación; la define inf04 (`MS01_URL`). */
+  ms01Url?: string;
   pruebasHabilitadas: boolean;
 }
 
@@ -57,7 +58,7 @@ export function leerConfiguracion(
     resendFrom: vacioComoIndefinido(entorno.RESEND_FROM),
     telegramActivo: entorno.TELEGRAM_ACTIVO === 'true',
     telegramBotToken: vacioComoIndefinido(entorno.TELEGRAM_BOT_TOKEN),
-    ms01Url: vacioComoIndefinido(entorno.MS01_URL) ?? 'http://ms01:8080',
+    ms01Url: vacioComoIndefinido(entorno.MS01_URL),
     pruebasHabilitadas: entorno.ENVIOS_PRUEBA_HABILITADOS === 'true',
   };
 }

@@ -19,6 +19,7 @@ describe('leerConfiguracion', () => {
     expect(c.telegramActivo).toBe(true);
     expect(c.telegramBotToken).toBe('123:abc');
     expect(c.ms01Url).toBe('http://otro:1');
+    expect(leerConfiguracion({}).ms01Url).toBeUndefined();
   });
 
   it('usa el modo simulado si no hay credenciales de Twilio', () => {

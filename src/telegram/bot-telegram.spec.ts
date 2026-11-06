@@ -157,6 +157,7 @@ describe('BotTelegram', () => {
     it.each<[string, Partial<ConfiguracionEnvios>]>([
       ['apagado', { telegramActivo: false }],
       ['sin token', { telegramBotToken: undefined }],
+      ['sin la URL de ms01', { ms01Url: undefined }],
       ['en modo simulado', { modo: 'simulado' }],
     ])('no lee Telegram %s', (_nombre, cambio) => {
       const http = vi.fn();

@@ -38,7 +38,7 @@ interface ActualizacionTelegram {
  * Lee los mensajes del bot por long polling (`getUpdates`) y completa la
  * vinculación que inició el usuario en ms01. Con una sola instancia de ms08 no
  * hace falta webhook: no abre ninguna ruta pública. Solo corre con
- * `TELEGRAM_ACTIVO=true`, token y proveedores reales.
+ * `TELEGRAM_ACTIVO=true`, token, `MS01_URL` y proveedores reales.
  */
 export class BotTelegram
   implements OnApplicationBootstrap, OnApplicationShutdown
@@ -60,7 +60,8 @@ export class BotTelegram
     return (
       this.configuracion.modo === 'twilio' &&
       this.configuracion.telegramActivo &&
-      this.configuracion.telegramBotToken !== undefined
+      this.configuracion.telegramBotToken !== undefined &&
+      this.configuracion.ms01Url !== undefined
     );
   }
 

@@ -103,7 +103,7 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 | `TWILIO_WHATSAPP_FROM` | Remitente de WhatsApp (sandbox: `+14155238886`). En producción el MFA va por aquí mientras la cuenta sea Trial. |
 | `TELEGRAM_ACTIVO` | `true` enciende el canal y el bot (Infisical `/compartidos`); cualquier otro valor lo apaga. |
 | `TELEGRAM_BOT_TOKEN` | Token de ext08 (Infisical `/ms08`). Nunca se registra. |
-| `MS01_URL` | ms01, para completar la vinculación (`http://ms01:8080` por defecto). |
+| `MS01_URL` | Base de ms01 para completar la vinculación; la define el compose de inf04. Sin ella, el bot no arranca. |
 | `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
 | `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
 | `PORT` | Puerto HTTP (3000 por defecto). |
