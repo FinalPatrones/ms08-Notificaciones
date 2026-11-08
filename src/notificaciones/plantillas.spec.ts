@@ -47,7 +47,7 @@ describe('plantillas', () => {
       'Su orden de compra de 10 AAPL se ejecutó a US$ 228,41 por acción (US$ 2.284,10)',
     );
     expect(a.texto.startsWith('Acciones UD: ')).toBe(true);
-    expect(a.enlace).toBe(`/app/ordenes/${ORDEN}`);
+    expect(a.enlace).toBe('/app/acciones/AAPL');
     expect(a.asunto).toBe('Acciones UD: Orden ejecutada: AAPL');
     expect(a.html).toContain('Ver en Acciones UD');
   });
@@ -294,7 +294,7 @@ describe('plantillas', () => {
       ev('UsuarioRegistrado', { usuarioId: USUARIO, nombre: 'Ana' }),
     );
     expect(a.texto).toContain('Hola, Ana. Su cuenta quedó activa.');
-    expect(a.enlace).toBe('/app/perfil/preferencias');
+    expect(a.enlace).toBe('/app/perfil');
   });
 
   it('el correo escapa lo que viene del evento', () => {

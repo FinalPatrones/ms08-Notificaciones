@@ -31,6 +31,12 @@ import { CuotaEnvios } from './cuota.js';
 import { DIRECTORIO, DirectorioMs01 } from './directorio.js';
 import { NotificacionesController } from './notificaciones.controller.js';
 import { Notificador } from './notificador.js';
+import {
+  PUBLICADOR_TIEMPO_REAL,
+  type PublicadorTiempoReal,
+  SinTiempoReal,
+  TiempoRealRedis,
+} from './tiempo-real.js';
 
 const CLIENTE_MONGO = Symbol('CLIENTE_MONGO');
 
@@ -104,6 +110,19 @@ class CierreMongo implements OnApplicationShutdown {
       useFactory: (c: ConfiguracionNotificaciones) => new CuotaEnvios(c.cuotas),
     },
     { provide: CONECTAR_AMQP, useValue: conectarAmqp },
+    {
+      provide: PUBLICADOR_TIEMPO_REAL,
+      inject: [CONFIGURACION_NOTIFICACIONES],
+      useFactory: (c: ConfiguracionNotificaciones): PublicadorTiempoReal => {
+        if (!c.redisUrl) {
+          new Logger('NotificacionesModule').warn(
+            'Sin REDIS_CACHE_URL: los avisos no se publican en tiempo real (ms13)',
+          );
+          return new SinTiempoReal();
+        }
+        return TiempoRealRedis.desdeUrl(c.redisUrl);
+      },
+    },
     CierreMongo,
     Notificador,
     ConsumidorEventos,

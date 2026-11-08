@@ -79,7 +79,11 @@ export class NotificacionRespuesta {
   })
   texto!: string;
 
-  @ApiPropertyOptional({ example: '/app/ordenes/c3a1…' })
+  @ApiPropertyOptional({
+    example: '/app/acciones/AAPL',
+    description:
+      'Ruta del frontend: la acción (órdenes y alertas), /app/fondos (saldo), /app/mercados (mercado y horario) o /app/perfil (bienvenida).',
+  })
   enlace?: string;
 
   @ApiProperty({ type: [EntregaRespuesta] })

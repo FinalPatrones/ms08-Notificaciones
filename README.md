@@ -109,6 +109,7 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 | `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
 | `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
 | `PORT` | Puerto HTTP (3000 por defecto). |
+| `REDIS_CACHE_URL` | db04; llega en `ms08.datos.env` desde inf05 `feat/inf05/bases-datos/ms08-redis-cache`. Publica cada aviso en `usuario.{id}` para el toast (ms13 `/ws`). Sin ella no hay aviso en vivo. |
 | `MONGO_URL` | db03 (`mdb_notificaciones`); llega en `ms08.datos.env` (inf05). Sin ella, historial y preferencias en memoria (solo desarrollo). |
 | `RABBITMQ_URL_SOPORTE` | inf02, vhost `/soporte`; llega en `ms08.datos.env`. Sin ella no se consumen eventos. |
 | `RABBITMQ_COLA`, `RABBITMQ_PREFETCH` | Cola (`ms08.eventos`) y mensajes sin confirmar a la vez (10). |

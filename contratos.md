@@ -146,7 +146,23 @@ Sin `PreferenciasActualizadas` de un usuario rigen las predeterminadas de ms01: 
 
 ## Eventos publicados
 
-Ninguno.
+Ninguno en RabbitMQ.
+
+## Tiempo real (Redis Pub/Sub, db04)
+
+Con cada aviso nuevo de un usuario (no los del equipo técnico), ms08 publica en `usuario.{id}`:
+
+```json
+{ "tipo": "notificacion", "datos": { "id": "…", "codigo": "ORDEN_EJECUTADA", "titulo": "Orden ejecutada: AAPL", "texto": "…", "enlace": "/app/acciones/AAPL", "entregas": [ … ], "leida": false, "creadaEn": "…" } }
+```
+
+ms13 lo reenvía por `/ws` y el frontend muestra el toast. Es efímero: si el usuario no está conectado se pierde, pero el aviso sigue en `GET /notificaciones`. Si Redis falla, el aviso se guarda y se envía igual (solo se registra la falla). Sin `REDIS_CACHE_URL` no se publica.
+
+**Enlaces (8-nov):**
+- `ORDEN_*` y `ALERTA_PRECIO` → `/app/acciones/{ticker}`, el detalle con el gráfico (antes `/app/ordenes/{id}`).
+- `SALDO_ACTUALIZADO` → `/app/fondos`.
+- `MERCADO_*` y `HORARIO_MERCADO` → `/app/mercados`.
+- `BIENVENIDA` → `/app/perfil`.
 
 ## Integraciones externas
 

@@ -21,6 +21,11 @@ import {
 import { CuotaEnvios } from './cuota.js';
 import { DIRECTORIO, type Directorio } from './directorio.js';
 import {
+  PUBLICADOR_TIEMPO_REAL,
+  type PublicadorTiempoReal,
+  visible,
+} from './tiempo-real.js';
+import {
   type CanalPreferencia,
   type Evento,
   type EventoNotificable,
@@ -82,6 +87,8 @@ export class Notificador {
     @Inject(CONFIGURACION_NOTIFICACIONES)
     private readonly config: ConfiguracionNotificaciones,
     private readonly cuota: CuotaEnvios,
+    @Inject(PUBLICADOR_TIEMPO_REAL)
+    private readonly tiempoReal: PublicadorTiempoReal,
   ) {
     this.canales = new Map(canales.map((c) => [c.canal, c]));
   }
@@ -306,7 +313,7 @@ export class Notificador {
     destinos: Destino[],
   ): Promise<boolean> {
     const id = `${eventId}:${destinatario}`;
-    const creado = await this.almacen.crear({
+    const notificacion = {
       id,
       eventId,
       destinatario,
@@ -317,7 +324,8 @@ export class Notificador {
       entregas: [],
       leida: false,
       creadaEn: new Date().toISOString(),
-    });
+    };
+    const creado = await this.almacen.crear(notificacion);
     if (!creado) {
       this.logger.log(`Aviso ${id} repetido: no se reenvía`);
       return false;
@@ -327,6 +335,13 @@ export class Notificador {
       entregas.push(await this.enviarA(d, aviso));
     }
     await this.almacen.guardarEntregas(id, entregas);
+    if (destinatario !== EQUIPO_TECNICO) {
+      // Toast en el navegador (ms13 /ws); el historial ya quedó guardado.
+      await this.tiempoReal.publicar(
+        destinatario,
+        visible({ ...notificacion, entregas }),
+      );
+    }
     this.logger.log(
       `Aviso ${aviso.codigo} ${id}: ${entregas.map((e) => `${e.canal}=${e.estado}`).join(', ') || 'solo centro de notificaciones'}`,
     );
