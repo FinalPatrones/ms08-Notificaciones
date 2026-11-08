@@ -18,6 +18,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 08-nov · Centro de notificaciones: `GET /notificaciones`, `GET /notificaciones/{id}`, `POST /notificaciones/{id}/leida`, `POST /notificaciones/leidas`.
 - [x] 08-nov · Historial de envíos en db03 (`mdb_notificaciones.notificaciones`) con estado por canal; el código MFA nunca se guarda.
 - [x] 08-nov · Consumidor de RabbitMQ en `/soporte` y plantillas por evento y canal.
+- [x] 08-nov · Aviso en tiempo real: cada notificación nueva se publica en `usuario.{id}` (db04) para el toast vía ms13 `/ws`. Los enlaces de órdenes y alertas llevan a `/app/acciones/{ticker}` y la bienvenida a `/app/perfil`. Apunte `2026-11-08-tiempo-real-y-enlaces.md`.
 
 ## Pendiente
 

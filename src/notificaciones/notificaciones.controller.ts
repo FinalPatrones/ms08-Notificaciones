@@ -23,7 +23,6 @@ import {
 import {
   ALMACEN_NOTIFICACIONES,
   type AlmacenNotificaciones,
-  type Notificacion,
 } from './almacen.js';
 import {
   FiltroNotificacionesDto,
@@ -32,6 +31,10 @@ import {
   TodasLeidasRespuesta,
 } from './dto.js';
 import { esUuid } from './eventos.js';
+import {
+  type NotificacionVisible,
+  visible as sinInternos,
+} from './tiempo-real.js';
 
 export const ETIQUETA_NOTIFICACIONES = 'Centro de notificaciones';
 
@@ -123,23 +126,4 @@ function usuarioDe(cabecera: string | undefined): string {
     throw new UnauthorizedException();
   }
   return cabecera.toLowerCase();
-}
-
-export type NotificacionVisible = Omit<
-  Notificacion,
-  'eventId' | 'destinatario'
->;
-
-/** El usuario no necesita ver el id del evento ni a quién se dirigió. */
-function sinInternos(n: Notificacion): NotificacionVisible {
-  return {
-    id: n.id,
-    codigo: n.codigo,
-    titulo: n.titulo,
-    texto: n.texto,
-    ...(n.enlace === undefined ? {} : { enlace: n.enlace }),
-    entregas: n.entregas,
-    leida: n.leida,
-    creadaEn: n.creadaEn,
-  };
 }

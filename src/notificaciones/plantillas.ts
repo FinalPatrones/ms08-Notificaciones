@@ -56,6 +56,14 @@ export interface Aviso {
 
 const PREFIJO = 'Acciones UD: ';
 
+/**
+ * Los avisos de una orden llevan al detalle de la acción (precio, gráfico e
+ * historial), donde el usuario ve cómo quedó su posición.
+ */
+function enlaceAccion(evento: Evento): string {
+  return `/app/acciones/${encodeURIComponent(texto(evento, 'ticker'))}`;
+}
+
 function lado(evento: Evento): string {
   return texto(evento, 'lado') === 'VENTA' ? 'venta' : 'compra';
 }
@@ -103,7 +111,7 @@ export function ordenEjecutada(evento: Evento, zona: string): Aviso {
     'ORDEN_EJECUTADA',
     parcial ? `Ejecución parcial de ${ticker}` : `Orden ejecutada: ${ticker}`,
     parrafos,
-    `/app/ordenes/${texto(evento, 'ordenId')}`,
+    enlaceAccion(evento),
   );
 }
 
@@ -129,7 +137,7 @@ export function ordenRechazada(evento: Evento): Aviso {
     'ORDEN_RECHAZADA',
     `Orden rechazada: ${ticker}`,
     parrafos,
-    `/app/ordenes/${texto(evento, 'ordenId')}`,
+    enlaceAccion(evento),
   );
 }
 
@@ -166,7 +174,7 @@ export function ordenCancelada(evento: Evento): Aviso {
     'ORDEN_CANCELADA',
     vencida ? `Orden vencida: ${ticker}` : `Orden cancelada: ${ticker}`,
     parrafos,
-    `/app/ordenes/${texto(evento, 'ordenId')}`,
+    enlaceAccion(evento),
   );
 }
 
@@ -196,7 +204,7 @@ export function ordenEstado(evento: Evento): Aviso | null {
     'ORDEN_ESTADO',
     `Orden de ${ticker}: ${estado === 'ENVIADA' ? 'enviada' : estado === 'EN_REVISION' ? 'en revisión' : 'detenida'}`,
     parrafos,
-    `/app/ordenes/${texto(evento, 'ordenId')}`,
+    enlaceAccion(evento),
   );
 }
 
@@ -355,7 +363,7 @@ export function bienvenida(evento: Evento): Aviso {
       `${nombre ? `Hola, ${nombre}. ` : ''}Su cuenta quedó activa.`,
       'Desde Preferencias > Notificaciones puede elegir qué avisos recibir y por qué canal (correo, SMS, WhatsApp o Telegram).',
     ],
-    '/app/perfil/preferencias',
+    '/app/perfil',
   );
 }
 

@@ -79,7 +79,7 @@ describe('Centro de notificaciones (e2e)', () => {
     expect(r.body.items[0]).toMatchObject({
       codigo: 'ORDEN_EJECUTADA',
       titulo: 'Orden ejecutada: AAPL',
-      enlace: `/app/ordenes/${ORDEN}`,
+      enlace: '/app/acciones/AAPL',
       leida: false,
       entregas: [{ canal: 'correo', estado: 'simulado' }],
     });

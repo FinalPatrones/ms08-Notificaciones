@@ -15,6 +15,7 @@ import { type Directorio, DirectorioNoDisponibleError } from './directorio.js';
 import { USUARIO, sobre } from './eventos-prueba.js';
 import { leerEvento } from './eventos.js';
 import { Notificador, esperar } from './notificador.js';
+import type { NotificacionVisible } from './tiempo-real.js';
 
 const OTRO = '9a9a9a9a-1111-4222-8333-444444444444';
 const ORDEN = 'c3a1b2d4-0000-4000-8000-000000000001';
@@ -101,6 +102,13 @@ describe('Notificador', () => {
   let canales: Record<Canal, CanalFalso>;
   let config: ConfiguracionNotificaciones;
   let notificador: Notificador;
+  let publicados: { usuario: string; n: NotificacionVisible }[];
+  const publicador = {
+    publicar: (usuario: string, n: NotificacionVisible) => {
+      publicados.push({ usuario, n });
+      return Promise.resolve();
+    },
+  };
 
   function crear(cambios: Partial<ConfiguracionNotificaciones> = {}) {
     config = {
@@ -114,10 +122,12 @@ describe('Notificador', () => {
       Object.values(canales),
       config,
       new CuotaEnvios(config.cuotas),
+      publicador,
     );
   }
 
   beforeEach(() => {
+    publicados = [];
     almacen = new AlmacenMemoria();
     directorio = new DirectorioFalso();
     directorio.contactos.set(USUARIO, {
@@ -161,6 +171,15 @@ describe('Notificador', () => {
         intentos: 1,
       }),
     ]);
+    // Se publica para el toast con las entregas ya hechas y sin datos internos.
+    expect(publicados).toHaveLength(1);
+    expect(publicados[0].usuario).toBe(USUARIO);
+    expect(publicados[0].n).toMatchObject({
+      codigo: 'ORDEN_EJECUTADA',
+      enlace: '/app/acciones/AAPL',
+      entregas: [{ canal: 'correo', estado: 'enviado' }],
+    });
+    expect(publicados[0].n).not.toHaveProperty('eventId');
     // El contacto que trajo ms01 queda en la réplica: no se vuelve a pedir.
     await notificador.procesar(ejecutada());
     expect(directorio.consultas).toBe(1);
@@ -172,6 +191,7 @@ describe('Notificador', () => {
     const r = await notificador.procesar(evento);
     expect(r).toEqual({ tipo: 'notificado', avisos: 0, duplicados: 1 });
     expect(canales.correo.enviados).toHaveLength(1);
+    expect(publicados).toHaveLength(1);
     expect(await avisos()).toHaveLength(1);
   });
 
@@ -291,6 +311,7 @@ describe('Notificador', () => {
       [],
       config,
       new CuotaEnvios(config.cuotas),
+      publicador,
     );
     await notificador.procesar(ejecutada());
     expect(
@@ -446,6 +467,7 @@ describe('Notificador', () => {
     expect(canales.correo.enviados[0].destino).toBe('ops@accionesud.online');
     expect(canales.telegram.enviados[0].destino).toBe('-100123');
     expect(await avisos(EQUIPO_TECNICO)).toHaveLength(1);
+    expect(publicados).toHaveLength(0);
 
     crear();
     const r = await notificador.procesar(

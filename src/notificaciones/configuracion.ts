@@ -10,6 +10,8 @@ export interface ConfiguracionNotificaciones {
   mongoUrl?: string;
   /** Sin URL no se consumen eventos (el resto de ms08 funciona igual). */
   rabbitUrl?: string;
+  /** db04: canal usuario.{id} para el aviso en tiempo real (ms13). */
+  redisUrl?: string;
   cola: string;
   prefetch: number;
   /** Zona en la que se muestran fechas y horas a los usuarios. */
@@ -91,6 +93,7 @@ export function leerConfiguracionNotificaciones(
   return {
     mongoUrl: limpio(entorno.MONGO_URL),
     rabbitUrl: limpio(entorno.RABBITMQ_URL_SOPORTE),
+    redisUrl: limpio(entorno.REDIS_CACHE_URL),
     cola: limpio(entorno.RABBITMQ_COLA) ?? 'ms08.eventos',
     prefetch: entero(entorno, 'RABBITMQ_PREFETCH', 10, 1),
     zona,
