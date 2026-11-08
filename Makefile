@@ -2,6 +2,8 @@
 # (.github/workflows/calidad.yml). Requiere Node 24 / npm 11.
 #   make calidad       tsc + oxlint + ESLint + Prettier + pruebas (cobertura >= 80 %) + e2e + build
 #   make integracion   levanta ms08 en modo simulado y corre la colección Postman
+# Con MONGO_URL_PRUEBAS (p. ej. mongodb://localhost:27017) las pruebas también cubren
+# el almacén de MongoDB (db03); sin ella esas tres pruebas se saltan.
 
 PUERTO ?= 3108
 

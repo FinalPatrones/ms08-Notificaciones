@@ -1,0 +1,487 @@
+import {
+  type Canal,
+  type CanalEnvio,
+  CanalNoConfiguradoError,
+  ProveedorError,
+} from '../envios/canales/canal.js';
+import { EQUIPO_TECNICO } from './almacen.js';
+import { AlmacenMemoria } from './almacen-memoria.js';
+import {
+  type ConfiguracionNotificaciones,
+  leerConfiguracionNotificaciones,
+} from './configuracion.js';
+import { CuotaEnvios } from './cuota.js';
+import { type Directorio, DirectorioNoDisponibleError } from './directorio.js';
+import { USUARIO, sobre } from './eventos-prueba.js';
+import { leerEvento } from './eventos.js';
+import { Notificador, esperar } from './notificador.js';
+
+const OTRO = '9a9a9a9a-1111-4222-8333-444444444444';
+const ORDEN = 'c3a1b2d4-0000-4000-8000-000000000001';
+
+interface Enviado {
+  canal: Canal;
+  destino: string;
+  texto: string;
+  asunto?: string;
+}
+
+class CanalFalso implements CanalEnvio {
+  readonly enviados: Enviado[] = [];
+  fallas = 0;
+  error: Error = new ProveedorError('sms', 21608, 'rechazado');
+
+  constructor(readonly canal: Canal) {}
+
+  enviar(destino: string, texto: string, asunto?: string) {
+    if (this.fallas > 0) {
+      this.fallas--;
+      return Promise.reject(this.error);
+    }
+    this.enviados.push({ canal: this.canal, destino, texto, asunto });
+    return Promise.resolve({
+      proveedorId: `${this.canal}-${this.enviados.length}`,
+      simulado: false,
+    });
+  }
+}
+
+class DirectorioFalso implements Directorio {
+  contactos = new Map<string, { correo?: string; telefono?: string }>();
+  chats = new Map<string, string>();
+  caido = false;
+  consultas = 0;
+
+  contacto(usuarioId: string) {
+    this.consultas++;
+    if (this.caido) {
+      return Promise.reject(new DirectorioNoDisponibleError('ms01 caído'));
+    }
+    const c = this.contactos.get(usuarioId);
+    return Promise.resolve(c && { usuarioId, ...c });
+  }
+
+  chatTelegram(usuarioId: string) {
+    return Promise.resolve(this.chats.get(usuarioId));
+  }
+}
+
+function ev(tipo: string, datos: Record<string, unknown>) {
+  return leerEvento(JSON.stringify(sobre(tipo, datos)));
+}
+
+const ejecutada = (datos: Record<string, unknown> = {}) =>
+  ev('OrdenEjecutada', {
+    ordenId: ORDEN,
+    usuarioId: USUARIO,
+    ticker: 'AAPL',
+    lado: 'COMPRA',
+    cantidadEjecutada: '10',
+    precioEjecucion: '228.41',
+    cantidadPendiente: '0',
+    ...datos,
+  });
+
+const preferencias = (
+  usuarioId: string,
+  notificaciones: { evento: string; canales: string[] }[],
+  interesesMercado: string[] = [],
+  ocurridoEn = '2026-11-09T10:00:00Z',
+) =>
+  ev('PreferenciasActualizadas', {
+    usuarioId,
+    notificaciones,
+    interesesMercado,
+    ocurridoEn,
+  });
+
+describe('Notificador', () => {
+  let almacen: AlmacenMemoria;
+  let directorio: DirectorioFalso;
+  let canales: Record<Canal, CanalFalso>;
+  let config: ConfiguracionNotificaciones;
+  let notificador: Notificador;
+
+  function crear(cambios: Partial<ConfiguracionNotificaciones> = {}) {
+    config = {
+      ...leerConfiguracionNotificaciones({}),
+      esperaReintentoMs: 0,
+      ...cambios,
+    };
+    notificador = new Notificador(
+      almacen,
+      directorio,
+      Object.values(canales),
+      config,
+      new CuotaEnvios(config.cuotas),
+    );
+  }
+
+  beforeEach(() => {
+    almacen = new AlmacenMemoria();
+    directorio = new DirectorioFalso();
+    directorio.contactos.set(USUARIO, {
+      correo: 'ana@correo.com',
+      telefono: '+573001234567',
+    });
+    canales = {
+      sms: new CanalFalso('sms'),
+      whatsapp: new CanalFalso('whatsapp'),
+      correo: new CanalFalso('correo'),
+      telegram: new CanalFalso('telegram'),
+    };
+    crear();
+  });
+
+  async function avisos(destinatario = USUARIO) {
+    return (
+      await almacen.listar(destinatario, {
+        pagina: 1,
+        tamano: 50,
+        soloNoLeidas: false,
+      })
+    ).items;
+  }
+
+  it('sin preferencias envía por correo y guarda el aviso', async () => {
+    const r = await notificador.procesar(ejecutada());
+    expect(r).toEqual({ tipo: 'notificado', avisos: 1, duplicados: 0 });
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(canales.correo.enviados[0].destino).toBe('ana@correo.com');
+    expect(canales.correo.enviados[0].asunto).toBe(
+      'Acciones UD: Orden ejecutada: AAPL',
+    );
+    const [a] = await avisos();
+    expect(a.codigo).toBe('ORDEN_EJECUTADA');
+    expect(a.entregas).toEqual([
+      expect.objectContaining({
+        canal: 'correo',
+        estado: 'enviado',
+        proveedorId: 'correo-1',
+        intentos: 1,
+      }),
+    ]);
+    // El contacto que trajo ms01 queda en la réplica: no se vuelve a pedir.
+    await notificador.procesar(ejecutada());
+    expect(directorio.consultas).toBe(1);
+  });
+
+  it('un evento repetido no envía dos veces', async () => {
+    const evento = ejecutada();
+    await notificador.procesar(evento);
+    const r = await notificador.procesar(evento);
+    expect(r).toEqual({ tipo: 'notificado', avisos: 0, duplicados: 1 });
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(await avisos()).toHaveLength(1);
+  });
+
+  it('respeta las preferencias de E02 (canales y eventos apagados)', async () => {
+    directorio.chats.set(USUARIO, '777');
+    await notificador.procesar(
+      preferencias(USUARIO, [
+        { evento: 'ORDEN_EJECUTADA', canales: ['WHATSAPP', 'TELEGRAM'] },
+        { evento: 'ORDEN_CANCELADA', canales: [] },
+      ]),
+    );
+    await notificador.procesar(ejecutada());
+    expect(canales.whatsapp.enviados[0].destino).toBe('+573001234567');
+    expect(canales.telegram.enviados[0].destino).toBe('777');
+    expect(canales.correo.enviados).toHaveLength(0);
+
+    // Evento apagado: no sale por ningún canal, pero queda en el historial.
+    await notificador.procesar(
+      ev('OrdenCancelada', {
+        ordenId: ORDEN,
+        usuarioId: USUARIO,
+        ticker: 'AAPL',
+        lado: 'COMPRA',
+        motivo: 'USUARIO',
+        cantidadEjecutada: '0',
+      }),
+    );
+    const lista = await avisos();
+    expect(lista).toHaveLength(2);
+    expect(lista.find((n) => n.codigo === 'ORDEN_CANCELADA')?.entregas).toEqual(
+      [],
+    );
+  });
+
+  it('un E02 viejo que llega tarde no pisa uno nuevo', async () => {
+    await notificador.procesar(
+      preferencias(
+        USUARIO,
+        [{ evento: 'ORDEN_EJECUTADA', canales: ['SMS'] }],
+        [],
+        '2026-11-09T12:00:00Z',
+      ),
+    );
+    await notificador.procesar(
+      preferencias(
+        USUARIO,
+        [{ evento: 'ORDEN_EJECUTADA', canales: ['EMAIL'] }],
+        [],
+        '2026-11-09T11:00:00Z',
+      ),
+    );
+    await notificador.procesar(ejecutada());
+    expect(canales.sms.enviados).toHaveLength(1);
+    expect(canales.correo.enviados).toHaveLength(0);
+  });
+
+  it('sin contacto ni vínculo, las entregas quedan omitidas', async () => {
+    directorio.contactos.clear();
+    await notificador.procesar(
+      preferencias(USUARIO, [
+        { evento: 'ORDEN_EJECUTADA', canales: ['EMAIL', 'SMS', 'TELEGRAM'] },
+      ]),
+    );
+    await notificador.procesar(ejecutada());
+    const [a] = await avisos();
+    expect(a.entregas.map((e) => [e.canal, e.estado, e.detalle])).toEqual([
+      ['correo', 'omitido', 'sin_correo'],
+      ['sms', 'omitido', 'sin_telefono'],
+      ['telegram', 'omitido', 'sin_vinculo'],
+    ]);
+  });
+
+  it('si ms01 no responde, falla antes de crear el aviso (se reintenta)', async () => {
+    directorio.caido = true;
+    const evento = ejecutada();
+    await expect(notificador.procesar(evento)).rejects.toThrow(
+      DirectorioNoDisponibleError,
+    );
+    expect(await avisos()).toHaveLength(0);
+    directorio.caido = false;
+    await notificador.procesar(evento);
+    expect(canales.correo.enviados).toHaveLength(1);
+  });
+
+  it('reintenta el proveedor y registra la falla definitiva', async () => {
+    canales.correo.fallas = 1;
+    await notificador.procesar(ejecutada());
+    expect((await avisos())[0].entregas[0]).toMatchObject({
+      estado: 'enviado',
+      intentos: 2,
+    });
+
+    canales.correo.fallas = 5;
+    await notificador.procesar(ejecutada());
+    const fallida = (await avisos()).find(
+      (n) => n.entregas[0].estado === 'fallido',
+    );
+    expect(fallida?.entregas[0]).toMatchObject({
+      detalle: 'proveedor:21608',
+      intentos: 3,
+    });
+  });
+
+  it('canal sin configuración o sin adaptador → fallido sin reintentos', async () => {
+    canales.correo.fallas = 1;
+    canales.correo.error = new CanalNoConfiguradoError('correo', 'sin clave');
+    await notificador.procesar(ejecutada());
+    expect((await avisos())[0].entregas[0]).toMatchObject({
+      estado: 'fallido',
+      detalle: 'canal_no_configurado',
+      intentos: 1,
+    });
+
+    notificador = new Notificador(
+      almacen,
+      directorio,
+      [],
+      config,
+      new CuotaEnvios(config.cuotas),
+    );
+    await notificador.procesar(ejecutada());
+    expect(
+      (await avisos()).some(
+        (n) => n.entregas[0]?.detalle === 'canal_no_disponible',
+      ),
+    ).toBe(true);
+  });
+
+  it('la cuota del canal omite lo que sobra', async () => {
+    crear({ cuotas: { sms: 0, whatsapp: 0, correo: 1, telegram: 0 } });
+    await notificador.procesar(ejecutada());
+    await notificador.procesar(ejecutada());
+    expect(canales.correo.enviados).toHaveLength(1);
+    const estados = (await avisos()).map((n) => n.entregas[0].detalle);
+    expect(estados).toContain('cuota');
+  });
+
+  it('estados sin evento propio solo van al centro de notificaciones', async () => {
+    const r = await notificador.procesar(
+      ev('OrdenEstadoCambiado', {
+        ordenId: ORDEN,
+        usuarioId: USUARIO,
+        ticker: 'AAPL',
+        lado: 'COMPRA',
+        estadoNuevo: 'ENVIADA',
+      }),
+    );
+    expect(r).toMatchObject({ avisos: 1 });
+    expect(canales.correo.enviados).toHaveLength(0);
+    expect(
+      await notificador.procesar(
+        ev('OrdenEstadoCambiado', {
+          ordenId: ORDEN,
+          usuarioId: USUARIO,
+          ticker: 'AAPL',
+          lado: 'COMPRA',
+          estadoNuevo: 'EN_EJECUCION',
+        }),
+      ),
+    ).toEqual({ tipo: 'ignorado' });
+  });
+
+  it('rechazo, saldo y alerta van al usuario según su evento', async () => {
+    await notificador.procesar(
+      ev('OrdenRechazada', {
+        ordenId: ORDEN,
+        usuarioId: USUARIO,
+        ticker: 'AAPL',
+        lado: 'COMPRA',
+        origen: 'BROKER',
+        motivo: 'x',
+      }),
+    );
+    await notificador.procesar(
+      ev('SaldoActualizado', {
+        usuarioId: USUARIO,
+        tipoMovimiento: 'DEPOSITO',
+        monto: '10',
+        disponible: '10',
+      }),
+    );
+    expect(
+      await notificador.procesar(
+        ev('SaldoActualizado', {
+          usuarioId: USUARIO,
+          tipoMovimiento: 'RESERVA',
+          monto: '-10',
+          disponible: '0',
+        }),
+      ),
+    ).toEqual({ tipo: 'ignorado' });
+    await notificador.procesar(
+      ev('AlertaDisparada', {
+        usuarioId: USUARIO,
+        reglaId: crypto.randomUUID(),
+        ticker: 'AAPL',
+        direccion: 'SOBRE',
+        umbral: '1',
+        precio: '2',
+      }),
+    );
+    expect((await avisos()).map((n) => n.codigo).sort()).toEqual([
+      'ALERTA_PRECIO',
+      'ORDEN_RECHAZADA',
+      'SALDO_ACTUALIZADO',
+    ]);
+    expect(canales.correo.enviados).toHaveLength(3);
+  });
+
+  it('mercado y cambio de horario: solo a interesados con canal', async () => {
+    directorio.contactos.set(OTRO, { correo: 'otro@correo.com' });
+    await notificador.procesar(
+      preferencias(
+        USUARIO,
+        [
+          { evento: 'MERCADO_APERTURA', canales: ['SMS'] },
+          { evento: 'MERCADO_CIERRE', canales: ['EMAIL', 'SMS'] },
+        ],
+        ['NYSE'],
+      ),
+    );
+    await notificador.procesar(
+      preferencias(
+        OTRO,
+        [{ evento: 'MERCADO_APERTURA', canales: [] }],
+        ['NYSE'],
+      ),
+    );
+    const abierto = await notificador.procesar(
+      ev('MercadoAbierto', { mercadoCodigo: 'NYSE' }),
+    );
+    expect(abierto).toMatchObject({ avisos: 1 });
+    expect(canales.sms.enviados).toHaveLength(1);
+
+    const horario = await notificador.procesar(
+      ev('HorarioMercadoCambiado', {
+        mercadoCodigo: 'NYSE',
+        fecha: '2026-11-26',
+        abreAnterior: '09:30',
+        cierraAnterior: '16:00',
+      }),
+    );
+    expect(horario).toMatchObject({ avisos: 1 });
+    // Unión de canales de apertura y cierre, sin repetir SMS.
+    expect(canales.sms.enviados).toHaveLength(2);
+    expect(canales.correo.enviados).toHaveLength(1);
+
+    expect(
+      await notificador.procesar(
+        ev('MercadoCerrado', { mercadoCodigo: 'LSE' }),
+      ),
+    ).toEqual({ tipo: 'notificado', avisos: 0, duplicados: 0 });
+    await expect(
+      notificador.procesar(ev('MercadoCerrado', {})),
+    ).rejects.toThrow('falta mercadoCodigo');
+  });
+
+  it('alarmas técnicas al equipo configurado', async () => {
+    crear({
+      destinosAlarmas: [
+        { canal: 'correo', destino: 'ops@accionesud.online' },
+        { canal: 'telegram', destino: '-100123' },
+      ],
+    });
+    await notificador.procesar(
+      ev('AlarmaTecnica', {
+        componente: 'ms05',
+        nivel: 'CRITICA',
+        mensaje: 'Alpaca 503',
+      }),
+    );
+    expect(canales.correo.enviados[0].destino).toBe('ops@accionesud.online');
+    expect(canales.telegram.enviados[0].destino).toBe('-100123');
+    expect(await avisos(EQUIPO_TECNICO)).toHaveLength(1);
+
+    crear();
+    const r = await notificador.procesar(
+      ev('AlarmaTecnica', { componente: 'ms05', mensaje: 'otra' }),
+    );
+    expect(r).toMatchObject({ avisos: 1 });
+  });
+
+  it('UsuarioRegistrado guarda el contacto y da la bienvenida por correo', async () => {
+    directorio.contactos.clear();
+    await notificador.procesar(
+      ev('UsuarioRegistrado', {
+        usuarioId: OTRO,
+        correo: 'nuevo@correo.com',
+        nombre: 'Luis',
+        telefono: '+573009998877',
+      }),
+    );
+    expect(canales.correo.enviados[0]).toMatchObject({
+      destino: 'nuevo@correo.com',
+      asunto: 'Acciones UD: Bienvenido a Acciones UD',
+    });
+    expect(await almacen.contacto(OTRO)).toMatchObject({
+      telefono: '+573009998877',
+    });
+    expect(directorio.consultas).toBe(0);
+  });
+
+  it('ignora los eventos que no notifica', async () => {
+    expect(await notificador.procesar(ev('OrdenLista', {}))).toEqual({
+      tipo: 'ignorado',
+    });
+  });
+
+  it('esperar no bloquea con 0 ms', async () => {
+    await expect(esperar(0)).resolves.toBeUndefined();
+    await expect(esperar(1)).resolves.toBeUndefined();
+  });
+});

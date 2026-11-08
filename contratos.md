@@ -12,8 +12,10 @@
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| GET | `/notificaciones` | JWT | Historial de notificaciones del usuario. |
+| GET | `/notificaciones?pagina=&tamano=&soloNoLeidas=` | JWT | Historial de notificaciones del usuario (centro de notificaciones). |
 | GET | `/notificaciones/{id}` | JWT | Detalle y estado de entrega. |
+| POST | `/notificaciones/{id}/leida` | JWT | Marca una como leída (204). |
+| POST | `/notificaciones/leidas` | JWT | Marca todas como leídas (`{ marcadas }`). |
 | POST | `/interno/envios/mfa` | Interno (solo ms01) | Envío inmediato del código MFA. |
 | POST | `/interno/envios` | Interno | Envío bajo demanda por SMS, WhatsApp, correo o Telegram (reportes, administración). |
 | POST | `/interno/envios/prueba` | Interno · solo con `ENVIOS_PRUEBA_HABILITADOS=true` | Envía un mensaje de prueba por un canal para verificar la integración. Apagado responde 404. |
@@ -77,7 +79,56 @@ Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Re
 | 502 | El proveedor rechazó el envío; el cuerpo trae `codigoProveedor` (numérico en Twilio, p. ej. 21654; nombre en Resend, p. ej. `validation_error`). |
 | 503 | Al canal le falta configuración (`TWILIO_SMS_FROM`, `TWILIO_WHATSAPP_FROM`, `RESEND_API_KEY`, `RESEND_FROM` o `TELEGRAM_BOT_TOKEN` con `TELEGRAM_ACTIVO=true`). |
 
+### Centro de notificaciones (8-nov-2026)
+
+El usuario sale de `X-Usuario-Id`, que pone inf01 después de validar el JWT (sin ella, 401). Un aviso de otro usuario responde 404.
+
+**`GET /notificaciones`** (200): `pagina` ≥ 1 (1), `tamano` 1–50 (20), `soloNoLeidas` (false).
+
+```json
+{
+  "items": [{
+    "id": "6f1c9a2e-…:0b6e2f7c-…",
+    "codigo": "ORDEN_EJECUTADA",
+    "titulo": "Orden ejecutada: AAPL",
+    "texto": "Acciones UD: Su orden de compra de 10 AAPL se ejecutó a US$ 228,41 por acción (US$ 2.284,10) el 9 de nov de 2026, 9:31 a. m. COT.",
+    "enlace": "/app/ordenes/c3a1…",
+    "entregas": [{ "canal": "correo", "estado": "enviado", "proveedorId": "re_…", "intentos": 1, "en": "2026-11-09T14:31:03Z" }],
+    "leida": false,
+    "creadaEn": "2026-11-09T14:31:02Z"
+  }],
+  "total": 42, "noLeidas": 3, "pagina": 1, "tamano": 20
+}
+```
+
+- `codigo`: `ORDEN_EJECUTADA`, `ORDEN_RECHAZADA`, `ORDEN_CANCELADA`, `ORDEN_ESTADO`, `SALDO_ACTUALIZADO`, `MERCADO_APERTURA`, `MERCADO_CIERRE`, `HORARIO_MERCADO`, `ALERTA_PRECIO`, `BIENVENIDA`.
+- `entregas[].estado`: `enviado` (el proveedor lo aceptó), `simulado`, `fallido` (tras los reintentos) u `omitido` (no se intentó); `detalle`: `sin_correo`, `sin_telefono`, `sin_vinculo` (Telegram), `cuota`, `canal_no_configurado`, `canal_no_disponible`, `proveedor[:código]`.
+- `entregas: []` = solo centro de notificaciones (el usuario apagó el evento, o es un estado sin evento notificable).
+
 ## Eventos consumidos (RabbitMQ, vhost `/soporte`)
+
+Cola `ms08.eventos` (enlace `#`, la crea inf05) con confirmación manual. Cuerpo que no es un evento o con datos inválidos → `ms08.eventos.dlq` sin reintentos; si falla ms01 o db03 → 3 intentos con espera creciente y luego la DLQ. Un aviso se identifica con `{eventId}:{destinatario}`: un evento repetido no se reenvía.
+
+**Qué hace ms08 con cada evento (8-nov-2026)**
+
+| Evento | Destinatario | Evento notificable (preferencias de ms01) | Nota |
+|---|---|---|---|
+| `UsuarioRegistrado` | el usuario | — (siempre por correo) | Guarda nombre, correo y teléfono; envía la bienvenida. |
+| `PreferenciasActualizadas` | — | — | Réplica de la foto completa; uno con `ocurridoEn` más viejo que el guardado se ignora. |
+| `OrdenEjecutada`, `OrdenEjecucionParcial` | el usuario | `ORDEN_EJECUTADA` | Cantidad, precio y total exacto. |
+| `OrdenRechazada` | el usuario | `ORDEN_RECHAZADA` | `origen: ENVIO` → "no pudimos enviar". |
+| `OrdenCancelada` | el usuario | `ORDEN_CANCELADA` | `motivo` `EXPIRADA` o `VENCIMIENTO` → "orden vencida". |
+| `OrdenEstadoCambiado` | el usuario | — (solo centro de notificaciones) | Solo `ENVIADA`, `EN_REVISION` y `DETENIDA`; los demás estados llegan por su evento propio. |
+| `SaldoActualizado` | el usuario | `SALDO_ACTUALIZADO` | Solo `DEPOSITO` y `RETIRO` (compras y ventas ya llegan como orden ejecutada). |
+| `AlertaDisparada` | el usuario | `ALERTA_PRECIO` | |
+| `MercadoAbierto`, `MercadoCerrado` | interesados en el mercado (`interesesMercado` de E02) | `MERCADO_APERTURA`, `MERCADO_CIERRE` | Solo quien tiene al menos un canal para el evento. |
+| `HorarioMercadoCambiado` | interesados en el mercado | unión de `MERCADO_APERTURA` y `MERCADO_CIERRE` | El tipo de día especial se lee de `tipoHorario` (ver la nota de E06 en `contratos-eventos.md`). |
+| `AlarmaTecnica` | equipo técnico (`ALARMAS_TECNICAS_DESTINOS`) | — | |
+| los demás (`OrdenLista`, `OrdenCreada`…) | — | — | Se confirman sin hacer nada. |
+
+Sin `PreferenciasActualizadas` de un usuario rigen las predeterminadas de ms01: todo por `EMAIL`. Los eventos de su dinero y sus órdenes quedan en el centro de notificaciones aunque haya apagado todos los canales. Los canales `EMAIL`, `SMS`, `WHATSAPP` y `TELEGRAM` se envían por `correo` (Resend), `sms` y `whatsapp` (Twilio) y `telegram`. El correo y el teléfono salen de `UsuarioRegistrado` o, si no están, de `GET /interno/usuarios/{id}/contacto` de ms01; el chat de Telegram, de `GET /interno/usuarios/{id}/telegram`.
+
+**Tabla de eventos enlazados**
 
 | Evento | Publicador |
 |---|---|

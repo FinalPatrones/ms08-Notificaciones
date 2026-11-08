@@ -10,7 +10,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Almacenamiento | db03 MongoDB (`mdb_notificaciones`) |
 | Externos | ext05 Twilio (SMS y WhatsApp) · ext06 Resend (correo) · ext08 Telegram |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Envío de código MFA y endpoint de prueba (SMS/WhatsApp por Twilio o simulado); sin consumo de eventos todavía |
+| Estado | Códigos MFA y envíos bajo demanda; avisos por eventos de `/soporte` al canal preferido (S5-02, S6-03b) y centro de notificaciones (`GET /notificaciones`) |
 
 ## Qué hace
 
@@ -48,6 +48,8 @@ Casi todo lo que pasa en la plataforma debe llegarle a alguien: una orden ejecut
 3. Se renderiza la plantilla del evento para cada canal elegido.
 4. Se envía con deduplicación por `event_id` + destinatario + canal; si falla, se reintenta con espera y, al agotar reintentos, va a la DLQ.
 5. Se registra el envío y su estado de entrega (Twilio informa por webhook).
+
+**Implementado (8-nov, S5-02 · S6-03b):** consumidor `amqplib` de `ms08.eventos` con confirmación manual y DLQ; MongoDB con el driver oficial (`mongodb`), sin Mongoose; plantillas en TypeScript (texto para SMS, WhatsApp y Telegram, y el mismo marco HTML del correo del código). La deduplicación es por `{eventId}:{destinatario}`. Detalle en `docs/apuntes/2026-11-08-avisos-por-eventos.md`.
 
 **Excepción MFA:** el código MFA llega por `POST /interno/envios/mfa` de forma síncrona desde ms01. No pasa por RabbitMQ y no queda en colas ni en la auditoría.
 
@@ -107,6 +109,14 @@ infisical run --env prod --path /ms08 -- npm run start:dev
 | `NOTIFICACIONES_MODO` | `twilio` o `simulado`. Si no se define: `twilio` cuando hay credenciales, `simulado` si no. |
 | `ENVIOS_PRUEBA_HABILITADOS` | `true` habilita `POST /interno/envios/prueba` y, en modo simulado, el buzón `GET /interno/envios/simulados`; cualquier otro valor responde 404. |
 | `PORT` | Puerto HTTP (3000 por defecto). |
+| `MONGO_URL` | db03 (`mdb_notificaciones`); llega en `ms08.datos.env` (inf05). Sin ella, historial y preferencias en memoria (solo desarrollo). |
+| `RABBITMQ_URL_SOPORTE` | inf02, vhost `/soporte`; llega en `ms08.datos.env`. Sin ella no se consumen eventos. |
+| `RABBITMQ_COLA`, `RABBITMQ_PREFETCH` | Cola (`ms08.eventos`) y mensajes sin confirmar a la vez (10). |
+| `NOTIFICACIONES_ZONA` | Zona de las fechas en los avisos (`America/Bogota`). |
+| `ALARMAS_TECNICAS_DESTINOS` | Equipo técnico para `AlarmaTecnica`: `correo:ops@accionesud.online,telegram:-100…`. Vacío = solo queda en el historial. |
+| `CUOTA_SMS_MINUTO`, `CUOTA_WHATSAPP_MINUTO`, `CUOTA_CORREO_MINUTO`, `CUOTA_TELEGRAM_MINUTO` | Envíos por minuto y canal (10, 20, 60, 30); lo que pasa queda `omitido` por cuota. |
+| `NOTIFICACIONES_INTENTOS`, `NOTIFICACIONES_ESPERA_MS` | Intentos por canal si el proveedor falla (3) y espera base, que se duplica (1000 ms). |
+| `EVENTOS_INTENTOS` | Intentos de un evento antes de la DLQ cuando falla ms01 o db03 (3). |
 
 ### Calidad
 

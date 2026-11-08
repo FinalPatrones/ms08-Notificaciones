@@ -12,7 +12,7 @@
 export const URL_LOGO = 'https://accionesud.online/logo.png';
 export const URL_SITIO = 'https://accionesud.online';
 
-const COLOR = {
+export const COLOR = {
   marca: '#081512',
   marcaTexto: '#f5fff9',
   verde: '#00d49a',
@@ -25,7 +25,7 @@ const COLOR = {
   borde: '#dde6e2',
 } as const;
 
-const FUENTE = "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+export const FUENTE = "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace";
 
 export interface CorreoCodigo {
