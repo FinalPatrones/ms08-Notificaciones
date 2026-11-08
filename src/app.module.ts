@@ -3,9 +3,10 @@ import { APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { EnviosModule } from './envios/envios.module.js';
+import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
 
 @Module({
-  imports: [EnviosModule],
+  imports: [EnviosModule, NotificacionesModule],
   controllers: [AppController],
   providers: [
     AppService,

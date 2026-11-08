@@ -42,7 +42,7 @@
               "});",
               "pm.test('contiene las rutas de ms08', () => {",
               "  const rutas = Object.keys(pm.response.json().paths);",
-              "  pm.expect(rutas).to.include.members(['/interno/envios', '/interno/envios/mfa', '/interno/envios/prueba', '/interno/envios/simulados', '/salud']);",
+              "  pm.expect(rutas).to.include.members(['/interno/envios', '/interno/envios/mfa', '/interno/envios/prueba', '/interno/envios/simulados', '/salud', '/notificaciones', '/notificaciones/{id}', '/notificaciones/{id}/leida', '/notificaciones/leidas']);",
               "});",
               "pm.test('servidores /api y /', () => {",
               "  pm.expect(pm.response.json().servers.map((s) => s.url)).to.eql(['/api', '/']);",
@@ -526,6 +526,137 @@
           }
         }
       ]
+    },
+    {
+      "name": "Centro de notificaciones sin usuario",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notificaciones",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('401 sin X-Usuario-Id (inf01 la pone tras validar el JWT)', () => {",
+              "  pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Centro de notificaciones",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notificaciones?pagina=1&tamano=10",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con la página y el conteo de no leídas', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.items).to.be.an('array');",
+              "  pm.expect(r).to.include.keys('total', 'noLeidas', 'pagina', 'tamano');",
+              "  pm.expect(r.tamano).to.eql(10);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Centro de notificaciones con tamaño fuera de rango",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notificaciones?tamano=500",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 por tamano > 50', () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Marcar como leída una que no existe",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/notificaciones/no-existe/leida",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Marcar todas como leídas",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/notificaciones/leidas",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con la cantidad marcada', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().marcadas).to.be.a('number');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "usuarioId",
+      "value": "0b6e2f7c-5a1d-4c3e-8f90-2d7a6b1c9e34"
     }
   ]
 }

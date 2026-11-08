@@ -1,0 +1,434 @@
+/**
+ * Plantillas de los avisos por evento. Cada una produce el mismo contenido para
+ * todos los canales: un `texto` corto (SMS, WhatsApp, Telegram y alternativa del
+ * correo), el `titulo` del centro de notificaciones y el correo en HTML con la
+ * identidad de Acciones UD. Todo dato que viene del evento se escapa en el HTML.
+ */
+import {
+  COLOR,
+  FUENTE,
+  URL_LOGO,
+  URL_SITIO,
+  escaparHtml,
+} from '../envios/plantillas/correo-codigo.js';
+import {
+  type Evento,
+  decimal,
+  decimalOpcional,
+  texto,
+  textoOpcional,
+} from './eventos.js';
+import {
+  absoluto,
+  cantidad,
+  diaLargo,
+  dinero,
+  esCero,
+  fechaHora,
+  horaCorta,
+  multiplicar,
+} from './formato.js';
+
+/** Código del aviso en el historial: el evento notificable o uno propio de ms08. */
+export type CodigoAviso =
+  | 'ORDEN_EJECUTADA'
+  | 'ORDEN_RECHAZADA'
+  | 'ORDEN_CANCELADA'
+  | 'ORDEN_ESTADO'
+  | 'SALDO_ACTUALIZADO'
+  | 'MERCADO_APERTURA'
+  | 'MERCADO_CIERRE'
+  | 'HORARIO_MERCADO'
+  | 'ALERTA_PRECIO'
+  | 'ALARMA_TECNICA'
+  | 'BIENVENIDA';
+
+export interface Aviso {
+  codigo: CodigoAviso;
+  titulo: string;
+  /** Texto de los canales de mensajería y del centro de notificaciones. */
+  texto: string;
+  asunto: string;
+  html: string;
+  /** Ruta del frontend a la que lleva el aviso (detalle de la orden, fondos…). */
+  enlace?: string;
+}
+
+const PREFIJO = 'Acciones UD: ';
+
+function lado(evento: Evento): string {
+  return texto(evento, 'lado') === 'VENTA' ? 'venta' : 'compra';
+}
+
+function aviso(
+  codigo: CodigoAviso,
+  titulo: string,
+  parrafos: string[],
+  enlace?: string,
+): Aviso {
+  return {
+    codigo,
+    titulo,
+    texto: PREFIJO + parrafos.join(' '),
+    asunto: `Acciones UD: ${titulo}`,
+    html: correoAviso(titulo, parrafos, enlace),
+    ...(enlace === undefined ? {} : { enlace }),
+  };
+}
+
+/** E12 / E13: una ejecución (total o parcial) de la orden. */
+export function ordenEjecutada(evento: Evento, zona: string): Aviso {
+  const ticker = texto(evento, 'ticker');
+  const ejecutada = decimal(evento, 'cantidadEjecutada');
+  const precio = decimal(evento, 'precioEjecucion');
+  const moneda = textoOpcional(evento, 'moneda') ?? 'USD';
+  const pendiente = decimalOpcional(evento, 'cantidadPendiente') ?? '0';
+  const parcial = evento.tipo === 'OrdenEjecucionParcial' && !esCero(pendiente);
+  const cuando = fechaHora(
+    textoOpcional(evento, 'ejecutadaEn') ?? evento.ocurridoEn,
+    zona,
+  );
+  const total = dinero(multiplicar(ejecutada, precio), moneda);
+  const parrafos = [
+    parcial
+      ? `Su orden de ${lado(evento)} de ${ticker} se ejecutó en parte: ${cantidad(ejecutada)} acciones a ${dinero(precio, moneda)} (${total}) el ${cuando}.`
+      : `Su orden de ${lado(evento)} de ${cantidad(ejecutada)} ${ticker} se ejecutó a ${dinero(precio, moneda)} por acción (${total}) el ${cuando}.`,
+  ];
+  if (parcial) {
+    parrafos.push(
+      `Quedan ${cantidad(pendiente)} acciones pendientes de ejecutar.`,
+    );
+  }
+  return aviso(
+    'ORDEN_EJECUTADA',
+    parcial ? `Ejecución parcial de ${ticker}` : `Orden ejecutada: ${ticker}`,
+    parrafos,
+    `/app/ordenes/${texto(evento, 'ordenId')}`,
+  );
+}
+
+/** E14: el bróker la rechazó o no se pudo enviar (FALLIDA). */
+export function ordenRechazada(evento: Evento): Aviso {
+  const ticker = texto(evento, 'ticker');
+  const motivo = textoOpcional(evento, 'motivo');
+  const envio = textoOpcional(evento, 'origen') === 'ENVIO';
+  const parrafos = [
+    envio
+      ? `No pudimos enviar su orden de ${lado(evento)} de ${ticker} al bróker.`
+      : `El bróker rechazó su orden de ${lado(evento)} de ${ticker}${motivo ? `: ${motivo}` : '.'}`,
+  ];
+  if (motivo && envio) {
+    parrafos.push(`Detalle: ${motivo}`);
+  }
+  parrafos.push(
+    lado(evento) === 'compra'
+      ? 'El dinero apartado para la orden volvió a su saldo disponible.'
+      : 'Sus acciones siguen disponibles en el portafolio.',
+  );
+  return aviso(
+    'ORDEN_RECHAZADA',
+    `Orden rechazada: ${ticker}`,
+    parrafos,
+    `/app/ordenes/${texto(evento, 'ordenId')}`,
+  );
+}
+
+const CAUSAS_CANCELACION: Record<string, string> = {
+  USUARIO: 'se canceló a su solicitud',
+  EXPIRADA:
+    'venció sin ejecutarse: pasó su vigencia (2 días hábiles en la cola si el mercado estaba cerrado)',
+  VENCIMIENTO:
+    'venció sin ejecutarse: pasó su vigencia (2 días hábiles en la cola si el mercado estaba cerrado)',
+  BROKER: 'fue cancelada por el bróker',
+  CUMPLIMIENTO: 'fue cancelada por el área de cumplimiento',
+};
+
+/** E11: cancelada por el usuario, por vigencia, por el bróker o por cumplimiento. */
+export function ordenCancelada(evento: Evento): Aviso {
+  const ticker = texto(evento, 'ticker');
+  const motivo = textoOpcional(evento, 'motivo') ?? 'USUARIO';
+  const ejecutada = decimalOpcional(evento, 'cantidadEjecutada') ?? '0';
+  const vencida = motivo === 'EXPIRADA' || motivo === 'VENCIMIENTO';
+  const parrafos = [
+    `Su orden de ${lado(evento)} de ${ticker} ${CAUSAS_CANCELACION[motivo] ?? `fue cancelada (${motivo})`}.`,
+  ];
+  if (!esCero(ejecutada)) {
+    parrafos.push(
+      `Alcanzaron a ejecutarse ${cantidad(ejecutada)} acciones antes de cancelarla.`,
+    );
+  }
+  if (lado(evento) === 'compra') {
+    parrafos.push(
+      'El saldo apartado que quedaba volvió a su saldo disponible.',
+    );
+  }
+  return aviso(
+    'ORDEN_CANCELADA',
+    vencida ? `Orden vencida: ${ticker}` : `Orden cancelada: ${ticker}`,
+    parrafos,
+    `/app/ordenes/${texto(evento, 'ordenId')}`,
+  );
+}
+
+const ESTADOS_INFORMADOS: Record<string, string> = {
+  ENVIADA: 'se envió al bróker',
+  EN_REVISION: 'quedó en revisión del área de cumplimiento',
+  DETENIDA: 'quedó detenida por el área de cumplimiento',
+};
+
+/**
+ * E10: solo los estados que no tienen un evento propio (los demás llegan como
+ * E11, E12 o E14). Solo va al centro de notificaciones; `null` si no aplica.
+ */
+export function ordenEstado(evento: Evento): Aviso | null {
+  const estado = texto(evento, 'estadoNuevo');
+  const cambio = ESTADOS_INFORMADOS[estado];
+  if (!cambio) {
+    return null;
+  }
+  const ticker = texto(evento, 'ticker');
+  const motivo = textoOpcional(evento, 'motivo');
+  const parrafos = [`Su orden de ${lado(evento)} de ${ticker} ${cambio}.`];
+  if (motivo && estado !== 'ENVIADA') {
+    parrafos.push(`Motivo: ${motivo}`);
+  }
+  return aviso(
+    'ORDEN_ESTADO',
+    `Orden de ${ticker}: ${estado === 'ENVIADA' ? 'enviada' : estado === 'EN_REVISION' ? 'en revisión' : 'detenida'}`,
+    parrafos,
+    `/app/ordenes/${texto(evento, 'ordenId')}`,
+  );
+}
+
+/**
+ * E16: solo depósitos y retiros. Las compras y ventas ya llegan como orden
+ * ejecutada, y las reservas y liberaciones serían ruido.
+ */
+export function saldoActualizado(evento: Evento): Aviso | null {
+  const tipo = textoOpcional(evento, 'tipoMovimiento');
+  if (tipo !== 'DEPOSITO' && tipo !== 'RETIRO') {
+    return null;
+  }
+  const moneda = textoOpcional(evento, 'moneda') ?? 'USD';
+  const monto = dinero(absoluto(decimal(evento, 'monto')), moneda);
+  const disponible = dinero(decimal(evento, 'disponible'), moneda);
+  const parrafos = [
+    tipo === 'DEPOSITO'
+      ? `Se acreditó un depósito de ${monto} en su cuenta.`
+      : `Se procesó un retiro de ${monto} de su cuenta.`,
+    `Saldo disponible: ${disponible}.`,
+  ];
+  return aviso(
+    'SALDO_ACTUALIZADO',
+    tipo === 'DEPOSITO' ? `Depósito de ${monto}` : `Retiro de ${monto}`,
+    parrafos,
+    '/app/fondos',
+  );
+}
+
+/** E04 / E05: apertura o cierre de un mercado de interés del usuario. */
+export function mercado(evento: Evento, zona: string): Aviso {
+  const codigo = texto(evento, 'mercadoCodigo');
+  const abre = evento.tipo === 'MercadoAbierto';
+  const parrafos: string[] = [];
+  if (abre) {
+    const cierra = textoOpcional(evento, 'cierraEn');
+    parrafos.push(
+      `${codigo} abrió.${cierra ? ` Cierra el ${fechaHora(cierra, zona)}.` : ''}`,
+    );
+    parrafos.push('Sus órdenes en cola para este mercado se envían ahora.');
+  } else {
+    const proxima = textoOpcional(evento, 'proximaApertura');
+    parrafos.push(
+      `${codigo} cerró.${proxima ? ` Próxima apertura: ${fechaHora(proxima, zona)}.` : ''}`,
+    );
+    parrafos.push(
+      'Las órdenes que confirme mientras está cerrado quedan en cola hasta la apertura.',
+    );
+  }
+  const especial = textoOpcional(evento, 'especial');
+  if (especial) {
+    parrafos.push(`Sesión especial: ${especial}.`);
+  }
+  return aviso(
+    abre ? 'MERCADO_APERTURA' : 'MERCADO_CIERRE',
+    abre ? `${codigo} abrió` : `${codigo} cerró`,
+    parrafos,
+    '/app/mercados',
+  );
+}
+
+function franja(abre: string | undefined, cierra: string | undefined): string {
+  return abre && cierra
+    ? `de ${horaCorta(abre)} a ${horaCorta(cierra)}`
+    : 'cerrado todo el día';
+}
+
+/** E06: cambio de horario o día especial (escenario 7). */
+export function horarioCambiado(evento: Evento): Aviso {
+  const codigo = texto(evento, 'mercadoCodigo');
+  const dia = diaLargo(texto(evento, 'fecha'));
+  const nuevo = franja(
+    textoOpcional(evento, 'abreNuevo'),
+    textoOpcional(evento, 'cierraNuevo'),
+  );
+  // `null` = cerrado ese día; si el productor no manda el horario anterior, no se menciona.
+  const conAnterior = 'abreAnterior' in evento || 'cierraAnterior' in evento;
+  const anterior = franja(
+    textoOpcional(evento, 'abreAnterior'),
+    textoOpcional(evento, 'cierraAnterior'),
+  );
+  // E06 llama `tipoHorario` al tipo de día especial (`tipo` es el nombre del evento).
+  const especial = textoOpcional(evento, 'tipoHorario');
+  const motivo = textoOpcional(evento, 'motivo');
+  const parrafos = [
+    `${codigo} cambió su horario del ${dia}: ${nuevo === 'cerrado todo el día' ? 'permanecerá cerrado todo el día' : `operará ${nuevo}`} (hora local del mercado${conAnterior ? `; antes: ${anterior}` : ''}).`,
+  ];
+  if (especial && especial !== 'REGULAR') {
+    parrafos.push(`Tipo de sesión: ${especial}.`);
+  }
+  if (motivo) {
+    parrafos.push(`Motivo: ${motivo}.`);
+  }
+  parrafos.push(
+    'Las órdenes en cola para ese día se envían según el horario nuevo.',
+  );
+  return aviso(
+    'HORARIO_MERCADO',
+    `Cambio de horario en ${codigo}`,
+    parrafos,
+    '/app/mercados',
+  );
+}
+
+/** E19: una regla de alerta de precio se cumplió. */
+export function alertaDisparada(evento: Evento): Aviso {
+  const ticker = texto(evento, 'ticker');
+  const sobre = texto(evento, 'direccion') === 'SOBRE';
+  const umbral = dinero(decimal(evento, 'umbral'));
+  const precio = dinero(decimal(evento, 'precio'));
+  const parrafos = [
+    `${ticker} ${sobre ? 'subió por encima' : 'bajó por debajo'} de ${umbral}: el precio actual es ${precio}.`,
+  ];
+  if (evento.recurrente === false) {
+    parrafos.push('La alerta se cumplió y quedó desactivada.');
+  }
+  return aviso(
+    'ALERTA_PRECIO',
+    `Alerta de precio: ${ticker} ${sobre ? '≥' : '≤'} ${umbral}`,
+    parrafos,
+    `/app/acciones/${ticker}`,
+  );
+}
+
+/** E30: alarma técnica de ms14 para el equipo técnico. */
+export function alarmaTecnica(evento: Evento, zona: string): Aviso {
+  const componente = texto(evento, 'componente');
+  const nivel = textoOpcional(evento, 'nivel') ?? 'ADVERTENCIA';
+  const mensaje = texto(evento, 'mensaje');
+  const regla = textoOpcional(evento, 'regla');
+  const ocurrencias = evento.ocurrencias;
+  const ventana = evento.ventanaSegundos;
+  const parrafos = [`[${nivel}] ${componente}: ${mensaje}`];
+  if (typeof ocurrencias === 'number' && typeof ventana === 'number') {
+    parrafos.push(
+      `${ocurrencias} ocurrencias en ${ventana} s${regla ? ` (regla ${regla})` : ''}.`,
+    );
+  } else if (regla) {
+    parrafos.push(`Regla: ${regla}.`);
+  }
+  parrafos.push(`Detectada el ${fechaHora(evento.ocurridoEn, zona)}.`);
+  return aviso(
+    'ALARMA_TECNICA',
+    `Alarma ${nivel === 'CRITICA' ? 'crítica' : 'técnica'} en ${componente}`,
+    parrafos,
+  );
+}
+
+/** E01: bienvenida al terminar el registro (siempre por correo). */
+export function bienvenida(evento: Evento): Aviso {
+  const nombre = textoOpcional(evento, 'nombre');
+  return aviso(
+    'BIENVENIDA',
+    'Bienvenido a Acciones UD',
+    [
+      `${nombre ? `Hola, ${nombre}. ` : ''}Su cuenta quedó activa.`,
+      'Desde Preferencias > Notificaciones puede elegir qué avisos recibir y por qué canal (correo, SMS, WhatsApp o Telegram).',
+    ],
+    '/app/perfil/preferencias',
+  );
+}
+
+/**
+ * Marco de correo de los avisos: el mismo de la plantilla del código (franja con
+ * el logo, tarjeta clara, pie), con título, párrafos y un botón opcional.
+ */
+export function correoAviso(
+  titulo: string,
+  parrafos: string[],
+  enlace?: string,
+): string {
+  const t = escaparHtml(titulo);
+  const cuerpo = parrafos
+    .map(
+      (p) =>
+        `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${COLOR.texto};">${escaparHtml(p)}</p>`,
+    )
+    .join('\n            ');
+  const boton = enlace
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;">
+              <tr>
+                <td style="background-color:${COLOR.verdeOscuro};border-radius:8px;">
+                  <a href="${URL_SITIO}${escaparHtml(enlace)}" style="display:inline-block;padding:11px 22px;font-family:${FUENTE};font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Ver en Acciones UD</a>
+                </td>
+              </tr>
+            </table>`
+    : '';
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>${t}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${COLOR.fondo};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${COLOR.fondo};">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;border-collapse:separate;">
+        <tr>
+          <td style="background-color:${COLOR.marca};border-radius:12px 12px 0 0;padding:22px 32px;border-bottom:3px solid ${COLOR.verde};">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="vertical-align:middle;padding-right:14px;">
+                  <img src="${URL_LOGO}" width="40" height="42" alt="Acciones UD" style="display:block;border:0;outline:none;">
+                </td>
+                <td style="vertical-align:middle;font-family:${FUENTE};">
+                  <div style="font-size:18px;font-weight:700;color:${COLOR.marcaTexto};">Acciones UD</div>
+                  <div style="font-size:12px;color:${COLOR.verde};">Plataforma de inversión bursátil</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:${COLOR.tarjeta};padding:32px 32px 24px;font-family:${FUENTE};color:${COLOR.texto};border-left:1px solid ${COLOR.borde};border-right:1px solid ${COLOR.borde};">
+            <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;font-weight:700;color:${COLOR.texto};">${t}</h1>
+            ${cuerpo}
+            ${boton}
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:${COLOR.tarjeta};border:1px solid ${COLOR.borde};border-radius:0 0 12px 12px;padding:18px 32px;font-family:${FUENTE};font-size:12px;line-height:1.6;color:${COLOR.textoSuave};">
+            Recibe este aviso por sus preferencias de notificación; puede cambiarlas en Acciones UD, Preferencias &gt; Notificaciones.<br>
+            Acciones UD · Universidad Distrital Francisco José de Caldas · <a href="${URL_SITIO}" style="color:${COLOR.verdeOscuro};text-decoration:none;">accionesud.online</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
+}

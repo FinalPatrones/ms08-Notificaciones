@@ -12,7 +12,7 @@ export default defineConfig({
     coverage: {
       // Todo src/, aunque una prueba no lo cargue; DoD: cobertura >= 80 %.
       include: ['src/**/*.ts'],
-      exclude: ['src/main.ts', 'src/**/*.spec.ts'],
+      exclude: ['src/main.ts', 'src/**/*.spec.ts', 'src/**/*-prueba.ts'],
       thresholds: { lines: 80 },
     },
   },

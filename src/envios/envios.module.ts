@@ -21,6 +21,8 @@ import { EnviosService } from './envios.service.js';
 
 @Module({
   controllers: [EnviosController],
+  // ms08 envía los avisos de eventos (NotificacionesModule) por los mismos canales.
+  exports: [CANALES_ENVIO, CONFIGURACION_ENVIOS],
   providers: [
     EnviosService,
     BuzonSimulado,

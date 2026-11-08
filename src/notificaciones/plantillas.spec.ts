@@ -1,0 +1,306 @@
+import { leerEvento } from './eventos.js';
+import { USUARIO, sobre } from './eventos-prueba.js';
+import {
+  alarmaTecnica,
+  alertaDisparada,
+  bienvenida,
+  correoAviso,
+  horarioCambiado,
+  mercado,
+  ordenCancelada,
+  ordenEjecutada,
+  ordenEstado,
+  ordenRechazada,
+  saldoActualizado,
+} from './plantillas.js';
+
+const ZONA = 'America/Bogota';
+const ORDEN = 'c3a1b2d4-0000-4000-8000-000000000001';
+
+function ev(tipo: string, datos: Record<string, unknown>) {
+  return leerEvento(JSON.stringify(sobre(tipo, datos)));
+}
+
+const orden = {
+  ordenId: ORDEN,
+  usuarioId: USUARIO,
+  ticker: 'AAPL',
+  lado: 'COMPRA',
+  moneda: 'USD',
+};
+
+describe('plantillas', () => {
+  it('orden ejecutada completa con total exacto', () => {
+    const a = ordenEjecutada(
+      ev('OrdenEjecutada', {
+        ...orden,
+        cantidadEjecutada: '10',
+        precioEjecucion: '228.41',
+        cantidadPendiente: '0',
+        ejecutadaEn: '2026-11-09T14:31:02Z',
+      }),
+      ZONA,
+    );
+    expect(a.codigo).toBe('ORDEN_EJECUTADA');
+    expect(a.titulo).toBe('Orden ejecutada: AAPL');
+    expect(a.texto).toContain(
+      'Su orden de compra de 10 AAPL se ejecutó a US$ 228,41 por acción (US$ 2.284,10)',
+    );
+    expect(a.texto.startsWith('Acciones UD: ')).toBe(true);
+    expect(a.enlace).toBe(`/app/ordenes/${ORDEN}`);
+    expect(a.asunto).toBe('Acciones UD: Orden ejecutada: AAPL');
+    expect(a.html).toContain('Ver en Acciones UD');
+  });
+
+  it('ejecución parcial con lo pendiente', () => {
+    const a = ordenEjecutada(
+      ev('OrdenEjecucionParcial', {
+        ...orden,
+        lado: 'VENTA',
+        cantidadEjecutada: '4',
+        precioEjecucion: '100',
+        cantidadPendiente: '6',
+      }),
+      ZONA,
+    );
+    expect(a.titulo).toBe('Ejecución parcial de AAPL');
+    expect(a.texto).toContain('orden de venta de AAPL se ejecutó en parte');
+    expect(a.texto).toContain('Quedan 6 acciones pendientes');
+  });
+
+  it('rechazo del bróker y falla de envío', () => {
+    const bróker = ordenRechazada(
+      ev('OrdenRechazada', {
+        ...orden,
+        origen: 'BROKER',
+        motivo: 'fondos insuficientes en el bróker',
+      }),
+    );
+    expect(bróker.texto).toContain(
+      'El bróker rechazó su orden de compra de AAPL: fondos insuficientes en el bróker',
+    );
+    expect(bróker.texto).toContain('volvió a su saldo disponible');
+    const envio = ordenRechazada(
+      ev('OrdenRechazada', {
+        ...orden,
+        lado: 'VENTA',
+        origen: 'ENVIO',
+        motivo: 'timeout',
+      }),
+    );
+    expect(envio.texto).toContain('No pudimos enviar su orden de venta');
+    expect(envio.texto).toContain('Detalle: timeout');
+    expect(envio.texto).toContain('siguen disponibles');
+  });
+
+  it('cancelación por vencimiento con ejecución parcial', () => {
+    const a = ordenCancelada(
+      ev('OrdenCancelada', {
+        ...orden,
+        motivo: 'VENCIMIENTO',
+        cantidadEjecutada: '2',
+      }),
+    );
+    expect(a.titulo).toBe('Orden vencida: AAPL');
+    expect(a.texto).toContain('venció sin ejecutarse');
+    expect(a.texto).toContain('Alcanzaron a ejecutarse 2 acciones');
+  });
+
+  it('cancelación con motivo desconocido', () => {
+    const a = ordenCancelada(
+      ev('OrdenCancelada', { ...orden, lado: 'VENTA', motivo: 'OTRO' }),
+    );
+    expect(a.titulo).toBe('Orden cancelada: AAPL');
+    expect(a.texto).toContain('fue cancelada (OTRO)');
+    expect(a.texto).not.toContain('saldo apartado');
+  });
+
+  it('estados sin evento propio, el resto se ignora', () => {
+    expect(
+      ordenEstado(
+        ev('OrdenEstadoCambiado', { ...orden, estadoNuevo: 'ENVIADA' }),
+      )?.titulo,
+    ).toBe('Orden de AAPL: enviada');
+    const detenida = ordenEstado(
+      ev('OrdenEstadoCambiado', {
+        ...orden,
+        estadoNuevo: 'DETENIDA',
+        motivo: 'patrón inusual',
+      }),
+    );
+    expect(detenida?.texto).toContain('Motivo: patrón inusual');
+    expect(
+      ordenEstado(
+        ev('OrdenEstadoCambiado', { ...orden, estadoNuevo: 'EN_REVISION' }),
+      )?.titulo,
+    ).toBe('Orden de AAPL: en revisión');
+    expect(
+      ordenEstado(
+        ev('OrdenEstadoCambiado', { ...orden, estadoNuevo: 'EJECUTADA' }),
+      ),
+    ).toBeNull();
+  });
+
+  it('saldo: depósitos y retiros, sin reservas', () => {
+    const base = {
+      usuarioId: USUARIO,
+      disponible: '1650.00',
+      moneda: 'USD',
+    };
+    const dep = saldoActualizado(
+      ev('SaldoActualizado', {
+        ...base,
+        tipoMovimiento: 'DEPOSITO',
+        monto: '150.00',
+      }),
+    );
+    expect(dep?.titulo).toBe('Depósito de US$ 150,00');
+    expect(dep?.texto).toContain('Saldo disponible: US$ 1.650,00');
+    const ret = saldoActualizado(
+      ev('SaldoActualizado', {
+        ...base,
+        tipoMovimiento: 'RETIRO',
+        monto: '-20',
+      }),
+    );
+    expect(ret?.texto).toContain('Se procesó un retiro de US$ 20,00');
+    expect(
+      saldoActualizado(
+        ev('SaldoActualizado', {
+          ...base,
+          tipoMovimiento: 'RESERVA',
+          monto: '-5',
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('apertura y cierre de mercado', () => {
+    const abre = mercado(
+      ev('MercadoAbierto', {
+        mercadoCodigo: 'NASDAQ',
+        cierraEn: '2026-11-09T21:00:00Z',
+        especial: 'MEDIA_JORNADA',
+      }),
+      ZONA,
+    );
+    expect(abre.codigo).toBe('MERCADO_APERTURA');
+    expect(abre.texto).toContain('NASDAQ abrió. Cierra el');
+    expect(abre.texto).toContain('Sesión especial: MEDIA_JORNADA');
+    const cierra = mercado(
+      ev('MercadoCerrado', {
+        mercadoCodigo: 'NASDAQ',
+        proximaApertura: '2026-11-10T14:30:00Z',
+      }),
+      ZONA,
+    );
+    expect(cierra.codigo).toBe('MERCADO_CIERRE');
+    expect(cierra.texto).toContain('Próxima apertura:');
+  });
+
+  it('cambio de horario: media jornada y cierre total', () => {
+    const media = horarioCambiado(
+      ev('HorarioMercadoCambiado', {
+        mercadoCodigo: 'NYSE',
+        fecha: '2026-11-27',
+        tipoHorario: 'MEDIA_JORNADA',
+        abreAnterior: '09:30:00',
+        cierraAnterior: '16:00:00',
+        abreNuevo: '09:30:00',
+        cierraNuevo: '13:00:00',
+        motivo: 'Día después de Acción de Gracias',
+      }),
+    );
+    expect(media.titulo).toBe('Cambio de horario en NYSE');
+    expect(media.texto).toContain(
+      'NYSE cambió su horario del viernes, 27 de noviembre de 2026: operará de 9:30 a 13:00',
+    );
+    expect(media.texto).toContain('antes: de 9:30 a 16:00');
+    expect(media.texto).toContain('Tipo de sesión: MEDIA_JORNADA.');
+    expect(media.texto).toContain('Motivo: Día después de Acción de Gracias.');
+    const cerrado = horarioCambiado(
+      ev('HorarioMercadoCambiado', {
+        mercadoCodigo: 'NYSE',
+        fecha: '2026-11-26',
+        abreAnterior: '09:30',
+        cierraAnterior: '16:00',
+        abreNuevo: null,
+        cierraNuevo: null,
+      }),
+    );
+    expect(cerrado.texto).toContain('permanecerá cerrado todo el día');
+    const sinAnterior = horarioCambiado(
+      ev('HorarioMercadoCambiado', {
+        mercadoCodigo: 'NYSE',
+        fecha: '2026-11-26',
+      }),
+    );
+    expect(sinAnterior.texto).not.toContain('antes:');
+  });
+
+  it('alerta de precio sobre y bajo', () => {
+    const sobreUmbral = alertaDisparada(
+      ev('AlertaDisparada', {
+        usuarioId: USUARIO,
+        ticker: 'TSLA',
+        direccion: 'SOBRE',
+        umbral: '250',
+        precio: '251.3',
+        recurrente: false,
+      }),
+    );
+    expect(sobreUmbral.titulo).toBe('Alerta de precio: TSLA ≥ US$ 250,00');
+    expect(sobreUmbral.texto).toContain('subió por encima de US$ 250,00');
+    expect(sobreUmbral.texto).toContain('quedó desactivada');
+    const bajo = alertaDisparada(
+      ev('AlertaDisparada', {
+        usuarioId: USUARIO,
+        ticker: 'TSLA',
+        direccion: 'BAJO',
+        umbral: '200',
+        precio: '199',
+        recurrente: true,
+      }),
+    );
+    expect(bajo.texto).toContain('bajó por debajo');
+    expect(bajo.texto).not.toContain('desactivada');
+  });
+
+  it('alarma técnica con y sin conteo', () => {
+    const a = alarmaTecnica(
+      ev('AlarmaTecnica', {
+        componente: 'ms05',
+        nivel: 'CRITICA',
+        regla: 'errores-5xx',
+        mensaje: 'Alpaca responde 503',
+        ocurrencias: 12,
+        ventanaSegundos: 60,
+      }),
+      ZONA,
+    );
+    expect(a.titulo).toBe('Alarma crítica en ms05');
+    expect(a.texto).toContain('[CRITICA] ms05: Alpaca responde 503');
+    expect(a.texto).toContain('12 ocurrencias en 60 s (regla errores-5xx)');
+    const b = alarmaTecnica(
+      ev('AlarmaTecnica', { componente: 'db03', mensaje: 'lento', regla: 'x' }),
+      ZONA,
+    );
+    expect(b.titulo).toBe('Alarma técnica en db03');
+    expect(b.texto).toContain('Regla: x.');
+  });
+
+  it('bienvenida', () => {
+    const a = bienvenida(
+      ev('UsuarioRegistrado', { usuarioId: USUARIO, nombre: 'Ana' }),
+    );
+    expect(a.texto).toContain('Hola, Ana. Su cuenta quedó activa.');
+    expect(a.enlace).toBe('/app/perfil/preferencias');
+  });
+
+  it('el correo escapa lo que viene del evento', () => {
+    const html = correoAviso('<b>x</b>', ['a & "b"']);
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(html).toContain('a &amp; &quot;b&quot;');
+    expect(html).not.toContain('Ver en Acciones UD');
+  });
+});
