@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 09-nov · Aviso de `TransferenciaRechazada` (E33): depósito o retiro rechazado por Alpaca y revertido, con el motivo explicado. Rama `feat/ms08/fondos/aviso-transferencia-rechazada`.
 - [x] 05-nov · Canal `telegram` (ext08) y bot con long polling que completa la vinculación con ms01. Apunte `2026-11-05-canal-telegram.md`.
 - [x] 25-oct · `POST /interno/envios/mfa` (SMS/WhatsApp por Twilio o simulado) — S3-08.
 - [x] 25-oct · `POST /interno/envios/prueba` con interruptor `ENVIOS_PRUEBA_HABILITADOS`.
