@@ -12,6 +12,7 @@ import {
   ordenEstado,
   ordenRechazada,
   saldoActualizado,
+  transferenciaRechazada,
 } from './plantillas.js';
 
 const ZONA = 'America/Bogota';
@@ -264,6 +265,60 @@ describe('plantillas', () => {
     );
     expect(bajo.texto).toContain('bajó por debajo');
     expect(bajo.texto).not.toContain('desactivada');
+  });
+
+  it('transferencia rechazada: depósito, retiro y cuenta rechazada', () => {
+    const dep = transferenciaRechazada(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        operacion: 'DEPOSITO',
+        monto: '1000000.00',
+        codigo: '403',
+        motivo: 'maximum total daily transfer allowed is $50000',
+      }),
+    );
+    expect(dep.titulo).toBe('Depósito de US$ 1.000.000,00 rechazado');
+    expect(dep.texto).toContain('lo descontamos de su saldo');
+    expect(dep.texto).toContain('Supera el monto diario');
+    expect(dep.enlace).toBe('/app/fondos');
+    const ret = transferenciaRechazada(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        operacion: 'RETIRO',
+        monto: '25',
+        motivo: 'maximum number of ACH transfers allowed is 1 per trading day',
+      }),
+    );
+    expect(ret.titulo).toBe('Retiro de US$ 25,00 rechazado');
+    expect(ret.texto).toContain('volvió a su saldo disponible');
+    expect(ret.texto).toContain('una transferencia por día hábil');
+    const cuenta = transferenciaRechazada(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        operacion: 'DEPOSITO',
+        monto: '10',
+        codigo: 'CUENTA_RECHAZADA',
+        motivo: 'x',
+      }),
+    );
+    expect(cuenta.texto).toContain('no fue aprobada');
+    const otro = transferenciaRechazada(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        operacion: 'DEPOSITO',
+        monto: '10',
+        motivo: 'raro',
+      }),
+    );
+    expect(otro.texto).toContain('Motivo del custodio: raro');
+    const sin = transferenciaRechazada(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        operacion: 'DEPOSITO',
+        monto: '10',
+      }),
+    );
+    expect(sin.texto).not.toContain('Motivo');
   });
 
   it('alarma técnica con y sin conteo', () => {

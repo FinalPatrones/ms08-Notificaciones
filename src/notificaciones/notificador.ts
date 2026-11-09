@@ -46,6 +46,7 @@ import {
   ordenEstado,
   ordenRechazada,
   saldoActualizado,
+  transferenciaRechazada,
 } from './plantillas.js';
 
 /** Qué pasó con un evento: sirve al consumidor para el log y a las pruebas. */
@@ -127,6 +128,12 @@ export class Notificador {
         return this.alUsuario(
           evento,
           saldoActualizado(evento),
+          'SALDO_ACTUALIZADO',
+        );
+      case 'TransferenciaRechazada':
+        return this.alUsuario(
+          evento,
+          transferenciaRechazada(evento),
           'SALDO_ACTUALIZADO',
         );
       case 'AlertaDisparada':

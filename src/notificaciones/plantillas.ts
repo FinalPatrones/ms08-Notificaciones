@@ -234,6 +234,47 @@ export function saldoActualizado(evento: Evento): Aviso | null {
   );
 }
 
+/** Motivos conocidos de Alpaca, en palabras del usuario. */
+const MOTIVOS_TRANSFERENCIA: [RegExp, string][] = [
+  [/daily transfer/i, 'Supera el monto diario que acepta el custodio.'],
+  [
+    /number of ACH transfers/i,
+    'El custodio solo acepta una transferencia por día hábil.',
+  ],
+];
+
+/**
+ * E31: Alpaca rechazó la transferencia de un depósito o retiro y ms06 lo revirtió.
+ * Reemplaza al aviso de saldo del reverso (ese SaldoActualizado no se notifica).
+ */
+export function transferenciaRechazada(evento: Evento): Aviso {
+  const deposito = texto(evento, 'operacion') === 'DEPOSITO';
+  const moneda = textoOpcional(evento, 'moneda') ?? 'USD';
+  const monto = dinero(absoluto(decimal(evento, 'monto')), moneda);
+  const motivo = textoOpcional(evento, 'motivo') ?? '';
+  const explicacion =
+    textoOpcional(evento, 'codigo') === 'CUENTA_RECHAZADA'
+      ? 'Su cuenta en el custodio no fue aprobada; escriba a soporte para revisarla.'
+      : (MOTIVOS_TRANSFERENCIA.find(([patron]) => patron.test(motivo))?.[1] ??
+        (motivo ? `Motivo del custodio: ${motivo}` : null));
+  const parrafos = [
+    deposito
+      ? `El custodio (Alpaca) no aceptó la transferencia de su depósito de ${monto}, así que lo descontamos de su saldo en Acciones UD.`
+      : `El custodio (Alpaca) no procesó su retiro de ${monto}: el dinero volvió a su saldo disponible.`,
+  ];
+  if (explicacion) {
+    parrafos.push(explicacion);
+  }
+  return aviso(
+    'SALDO_ACTUALIZADO',
+    deposito
+      ? `Depósito de ${monto} rechazado`
+      : `Retiro de ${monto} rechazado`,
+    parrafos,
+    '/app/fondos',
+  );
+}
+
 /** E04 / E05: apertura o cierre de un mercado de interés del usuario. */
 export function mercado(evento: Evento, zona: string): Aviso {
   const codigo = texto(evento, 'mercadoCodigo');

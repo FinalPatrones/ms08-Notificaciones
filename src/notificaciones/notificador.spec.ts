@@ -394,12 +394,22 @@ describe('Notificador', () => {
         precio: '2',
       }),
     );
+    await notificador.procesar(
+      ev('TransferenciaRechazada', {
+        usuarioId: USUARIO,
+        movimientoId: crypto.randomUUID(),
+        operacion: 'DEPOSITO',
+        monto: '10000',
+        motivo: 'maximum number of ACH transfers allowed is 1 per trading day',
+      }),
+    );
     expect((await avisos()).map((n) => n.codigo).sort()).toEqual([
       'ALERTA_PRECIO',
       'ORDEN_RECHAZADA',
       'SALDO_ACTUALIZADO',
+      'SALDO_ACTUALIZADO',
     ]);
-    expect(canales.correo.enviados).toHaveLength(3);
+    expect(canales.correo.enviados).toHaveLength(4);
   });
 
   it('mercado y cambio de horario: solo a interesados con canal', async () => {
