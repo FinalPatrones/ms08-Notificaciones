@@ -41,7 +41,8 @@ export type CodigoAviso =
   | 'HORARIO_MERCADO'
   | 'ALERTA_PRECIO'
   | 'ALARMA_TECNICA'
-  | 'BIENVENIDA';
+  | 'BIENVENIDA'
+  | 'CUENTA_BROKER';
 
 export interface Aviso {
   codigo: CodigoAviso;
@@ -254,7 +255,7 @@ export function transferenciaRechazada(evento: Evento): Aviso {
   const motivo = textoOpcional(evento, 'motivo') ?? '';
   const explicacion =
     textoOpcional(evento, 'codigo') === 'CUENTA_RECHAZADA'
-      ? 'Su cuenta en el custodio no fue aprobada; escriba a soporte para revisarla.'
+      ? 'Su cuenta en el custodio no fue aprobada. Revise sus datos en Perfil > Datos del bróker y vuelva a depositar cuando la cuenta quede abierta.'
       : (MOTIVOS_TRANSFERENCIA.find(([patron]) => patron.test(motivo))?.[1] ??
         (motivo ? `Motivo del custodio: ${motivo}` : null));
   const parrafos = [
@@ -271,7 +272,74 @@ export function transferenciaRechazada(evento: Evento): Aviso {
       ? `Depósito de ${monto} rechazado`
       : `Retiro de ${monto} rechazado`,
     parrafos,
-    '/app/fondos',
+    textoOpcional(evento, 'codigo') === 'CUENTA_RECHAZADA'
+      ? ENLACE_DATOS_BROKER
+      : '/app/fondos',
+  );
+}
+
+const ENLACE_DATOS_BROKER = '/app/perfil/datos-broker';
+
+/** Campos del formulario de ms01 (`campos` de E15) en palabras del usuario. */
+const NOMBRES_CAMPO: Record<string, string> = {
+  nombre: 'nombre',
+  apellido: 'apellido',
+  fechaNacimiento: 'fecha de nacimiento',
+  numeroDocumento: 'número de documento',
+  paisCiudadania: 'país de ciudadanía',
+  paisNacimiento: 'país de nacimiento',
+  paisResidenciaFiscal: 'país de residencia fiscal',
+  correo: 'correo',
+  telefono: 'teléfono',
+  'direccion.linea': 'dirección',
+  'direccion.ciudad': 'ciudad',
+  'direccion.departamento': 'departamento o estado',
+  'direccion.codigoPostal': 'código postal',
+  'direccion.pais': 'país de residencia',
+};
+
+/**
+ * E15 con `estado: REJECTED` (12-nov): Alpaca no abrió la cuenta. Si el rechazo
+ * depende del usuario, le dice qué campos corregir; si es `interno`, que el equipo
+ * lo revisa. Los demás estados de la cuenta no se avisan.
+ */
+export function cuentaBrokerRechazada(evento: Evento): Aviso | null {
+  if (textoOpcional(evento, 'estado') !== 'REJECTED') {
+    return null;
+  }
+  const campos = Array.isArray(evento['campos'])
+    ? (evento['campos'] as unknown[]).filter(
+        (c): c is string => typeof c === 'string',
+      )
+    : [];
+  const parrafos = [
+    'El custodio (Alpaca) no aprobó la apertura de su cuenta de inversión, así que por ahora no puede depositar ni operar.',
+  ];
+  if (evento['interno'] === true) {
+    parrafos.push(
+      'El problema no está en sus datos: nuestro equipo ya lo está revisando y le avisaremos cuando la cuenta quede abierta.',
+    );
+    return aviso(
+      'CUENTA_BROKER',
+      'Su cuenta está en revisión',
+      parrafos,
+      '/app/perfil',
+    );
+  }
+  const nombres = campos.map((c) => NOMBRES_CAMPO[c] ?? c);
+  parrafos.push(
+    nombres.length > 0
+      ? `Revise y corrija: ${nombres.join(', ')}. Use solo letras, números y espacios (sin puntos ni símbolos).`
+      : 'Revise los datos de su registro (identificación y dirección) y corríjalos.',
+  );
+  parrafos.push(
+    'Al guardar la corrección volvemos a pedir la cuenta automáticamente.',
+  );
+  return aviso(
+    'CUENTA_BROKER',
+    'Corrija sus datos para abrir su cuenta',
+    parrafos,
+    ENLACE_DATOS_BROKER,
   );
 }
 

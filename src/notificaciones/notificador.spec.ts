@@ -355,6 +355,37 @@ describe('Notificador', () => {
     ).toEqual({ tipo: 'ignorado' });
   });
 
+  it('la cuenta rechazada va siempre por correo y por los canales de saldo', async () => {
+    await notificador.procesar(
+      preferencias(USUARIO, [
+        { evento: 'SALDO_ACTUALIZADO', canales: ['SMS'] },
+      ]),
+    );
+    const r = await notificador.procesar(
+      ev('CuentaBrokerCreada', {
+        usuarioId: USUARIO,
+        cuentaExternaId: null,
+        estado: 'REJECTED',
+        motivo: 'state must contain only alphanumeric',
+        campos: ['direccion.departamento'],
+        interno: false,
+      }),
+    );
+    expect(r).toMatchObject({ avisos: 1 });
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(canales.sms.enviados).toHaveLength(1);
+    expect((await avisos())[0].codigo).toBe('CUENTA_BROKER');
+    expect(
+      await notificador.procesar(
+        ev('CuentaBrokerCreada', {
+          usuarioId: USUARIO,
+          cuentaExternaId: 'acc',
+          estado: 'ACTIVE',
+        }),
+      ),
+    ).toEqual({ tipo: 'ignorado' });
+  });
+
   it('rechazo, saldo y alerta van al usuario según su evento', async () => {
     await notificador.procesar(
       ev('OrdenRechazada', {
