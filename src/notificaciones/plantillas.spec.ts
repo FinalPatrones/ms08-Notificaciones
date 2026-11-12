@@ -4,6 +4,7 @@ import {
   alarmaTecnica,
   alertaDisparada,
   bienvenida,
+  cuentaBrokerRechazada,
   correoAviso,
   horarioCambiado,
   mercado,
@@ -267,6 +268,50 @@ describe('plantillas', () => {
     expect(bajo.texto).not.toContain('desactivada');
   });
 
+  it('cuenta rechazada: campos a corregir, rechazo interno y otros estados', () => {
+    const usuario = cuentaBrokerRechazada(
+      ev('CuentaBrokerCreada', {
+        usuarioId: USUARIO,
+        cuentaExternaId: null,
+        estado: 'REJECTED',
+        motivo: 'state must contain only alphanumeric',
+        campos: ['direccion.departamento', 'numeroDocumento', 'otroCampo', 3],
+        interno: false,
+      }),
+    );
+    expect(usuario?.codigo).toBe('CUENTA_BROKER');
+    expect(usuario?.titulo).toBe('Corrija sus datos para abrir su cuenta');
+    expect(usuario?.texto).toContain(
+      'departamento o estado, número de documento, otroCampo',
+    );
+    expect(usuario?.enlace).toBe('/app/perfil/datos-broker');
+    const sinCampos = cuentaBrokerRechazada(
+      ev('CuentaBrokerCreada', { usuarioId: USUARIO, estado: 'REJECTED' }),
+    );
+    expect(sinCampos?.texto).toContain('identificación y dirección');
+    const interno = cuentaBrokerRechazada(
+      ev('CuentaBrokerCreada', {
+        usuarioId: USUARIO,
+        estado: 'REJECTED',
+        motivo: 'invalid agreement: habeas_datos',
+        campos: [],
+        interno: true,
+      }),
+    );
+    expect(interno?.titulo).toBe('Su cuenta está en revisión');
+    expect(interno?.texto).toContain('nuestro equipo');
+    expect(interno?.texto).not.toContain('habeas');
+    expect(
+      cuentaBrokerRechazada(
+        ev('CuentaBrokerCreada', {
+          usuarioId: USUARIO,
+          cuentaExternaId: 'acc',
+          estado: 'ACTIVE',
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it('transferencia rechazada: depósito, retiro y cuenta rechazada', () => {
     const dep = transferenciaRechazada(
       ev('TransferenciaRechazada', {
@@ -302,6 +347,8 @@ describe('plantillas', () => {
       }),
     );
     expect(cuenta.texto).toContain('no fue aprobada');
+    expect(cuenta.texto).toContain('Datos del bróker');
+    expect(cuenta.enlace).toBe('/app/perfil/datos-broker');
     const otro = transferenciaRechazada(
       ev('TransferenciaRechazada', {
         usuarioId: USUARIO,

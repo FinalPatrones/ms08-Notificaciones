@@ -122,6 +122,7 @@ Cola `ms08.eventos` (enlace `#`, la crea inf05) con confirmación manual. Cuerpo
 | `SaldoActualizado` | el usuario | `SALDO_ACTUALIZADO` | Solo `DEPOSITO` y `RETIRO` (compras y ventas ya llegan como orden ejecutada). |
 | `AlertaDisparada` | el usuario | `ALERTA_PRECIO` | |
 | `TransferenciaRechazada` (E33, 9-nov) | el usuario | `SALDO_ACTUALIZADO` | Depósito o retiro que Alpaca rechazó y ms06 revirtió, con el motivo en palabras del usuario. El `SaldoActualizado` del reverso no se avisa aparte. |
+| `CuentaBrokerCreada` con `estado: REJECTED` (E15, 12-nov) | el usuario | siempre `EMAIL` + los de `SALDO_ACTUALIZADO` | Alpaca no abrió la cuenta. Con `interno: false` nombra los `campos` a corregir y enlaza a `/app/perfil/datos-broker`; con `interno: true` dice que el equipo lo revisa. Los demás estados de E15 no se avisan. Código del aviso: `CUENTA_BROKER`. |
 | `MercadoAbierto`, `MercadoCerrado` | interesados en el mercado (`interesesMercado` de E02) | `MERCADO_APERTURA`, `MERCADO_CIERRE` | Solo quien tiene al menos un canal para el evento. |
 | `HorarioMercadoCambiado` | interesados en el mercado | unión de `MERCADO_APERTURA` y `MERCADO_CIERRE` | El tipo de día especial se lee de `tipoHorario` (ver la nota de E06 en `contratos-eventos.md`). |
 | `AlarmaTecnica` | equipo técnico (`ALARMAS_TECNICAS_DESTINOS`) | — | |

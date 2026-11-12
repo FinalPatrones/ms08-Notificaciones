@@ -39,6 +39,7 @@ import {
   alarmaTecnica,
   alertaDisparada,
   bienvenida,
+  cuentaBrokerRechazada,
   horarioCambiado,
   mercado,
   ordenCancelada,
@@ -136,6 +137,8 @@ export class Notificador {
           transferenciaRechazada(evento),
           'SALDO_ACTUALIZADO',
         );
+      case 'CuentaBrokerCreada':
+        return this.cuentaBroker(evento);
       case 'AlertaDisparada':
         return this.alUsuario(evento, alertaDisparada(evento), 'ALERTA_PRECIO');
       case 'MercadoAbierto':
@@ -173,6 +176,34 @@ export class Notificador {
       usuarioId,
       bienvenida(evento),
       ['EMAIL'],
+    );
+    return resultado(creado ? 1 : 0, creado ? 0 : 1);
+  }
+
+  /**
+   * E15 rechazado: sin cuenta el usuario no puede depositar ni operar, así que
+   * va siempre por correo, además de sus canales de `SALDO_ACTUALIZADO`.
+   */
+  private async cuentaBroker(evento: Evento): Promise<ResultadoEvento> {
+    const aviso = cuentaBrokerRechazada(evento);
+    if (!aviso) {
+      return { tipo: 'ignorado' };
+    }
+    const usuarioId = uuid(evento, 'usuarioId');
+    const canales = [
+      ...new Set<CanalPreferencia>([
+        'EMAIL',
+        ...canalesPara(
+          await this.almacen.preferencias(usuarioId),
+          'SALDO_ACTUALIZADO',
+        ),
+      ]),
+    ];
+    const creado = await this.notificar(
+      evento.eventId,
+      usuarioId,
+      aviso,
+      canales,
     );
     return resultado(creado ? 1 : 0, creado ? 0 : 1);
   }
