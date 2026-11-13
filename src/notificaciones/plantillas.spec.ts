@@ -12,6 +12,8 @@ import {
   ordenEjecutada,
   ordenEstado,
   ordenRechazada,
+  restriccion,
+  restriccionLevantada,
   saldoActualizado,
   transferenciaRechazada,
 } from './plantillas.js';
@@ -266,6 +268,56 @@ describe('plantillas', () => {
     );
     expect(bajo.texto).toContain('bajó por debajo');
     expect(bajo.texto).not.toContain('desactivada');
+  });
+
+  it('restricción con plazo: motivo, vencimiento y enlace a la cuenta restringida', () => {
+    const a = restriccion(
+      ev('UsuarioRestringido', {
+        usuarioId: USUARIO,
+        motivo: 'Volumen <anómalo> de órdenes',
+        origen: 'MANUAL',
+        horas: 6,
+        venceEn: '2026-11-09T20:31:02Z',
+        actorId: ORDEN,
+      }),
+      ZONA,
+    );
+    expect(a.codigo).toBe('RESTRICCION');
+    expect(a.titulo).toBe('Sus operaciones fueron restringidas');
+    expect(a.texto).toContain(
+      'Motivo: Volumen <anómalo> de órdenes. La restricción',
+    );
+    expect(a.texto).toContain(
+      'de 6 horas, hasta el 9 de nov de 2026, 3:31 p. m.',
+    );
+    expect(a.texto).toContain('no crear órdenes nuevas');
+    expect(a.enlace).toBe('/cuenta-restringida');
+    expect(a.html).toContain('Volumen &lt;anómalo&gt;');
+    expect(a.html).toContain('/cuenta-restringida');
+  });
+
+  it('restricción sin plazo ni motivo y levantamiento sin nota interna', () => {
+    const sinPlazo = restriccion(
+      ev('UsuarioEstadoCambiado', {
+        usuarioId: USUARIO,
+        estadoNuevo: 'OPERACIONES_RESTRINGIDAS',
+      }),
+      ZONA,
+    );
+    expect(sinPlazo.texto).not.toContain('Motivo');
+    expect(sinPlazo.texto).toContain('Un administrador revisará su caso');
+    const levantada = restriccionLevantada(
+      ev('RestriccionLevantada', {
+        usuarioId: USUARIO,
+        motivo: 'nota interna del oficial',
+      }),
+      ZONA,
+    );
+    expect(levantada.codigo).toBe('RESTRICCION_LEVANTADA');
+    expect(levantada.titulo).toBe('Ya puede volver a operar');
+    expect(levantada.texto).toContain('ya puede crear órdenes');
+    expect(levantada.texto).not.toContain('nota interna');
+    expect(levantada.enlace).toBeUndefined();
   });
 
   it('cuenta rechazada: campos a corregir, rechazo interno y otros estados', () => {

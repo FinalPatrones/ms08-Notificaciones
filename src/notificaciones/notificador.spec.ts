@@ -14,7 +14,7 @@ import { CuotaEnvios } from './cuota.js';
 import { type Directorio, DirectorioNoDisponibleError } from './directorio.js';
 import { USUARIO, sobre } from './eventos-prueba.js';
 import { leerEvento } from './eventos.js';
-import { Notificador, esperar } from './notificador.js';
+import { Notificador, cambioDeEstado, esperar } from './notificador.js';
 import type { NotificacionVisible } from './tiempo-real.js';
 
 const OTRO = '9a9a9a9a-1111-4222-8333-444444444444';
@@ -353,6 +353,83 @@ describe('Notificador', () => {
         }),
       ),
     ).toEqual({ tipo: 'ignorado' });
+  });
+
+  it('la restricción y su levantamiento van siempre por correo, aunque haya apagado los avisos', async () => {
+    await notificador.procesar(
+      preferencias(USUARIO, [{ evento: 'ORDEN_RECHAZADA', canales: [] }]),
+    );
+    const restringido = ev('UsuarioRestringido', {
+      usuarioId: USUARIO,
+      motivo: 'Volumen anómalo',
+      horas: 2,
+      venceEn: '2026-11-09T16:31:02Z',
+    });
+    expect(await notificador.procesar(restringido)).toMatchObject({
+      avisos: 1,
+    });
+    // Repetido (reentrega de RabbitMQ): no vuelve a enviar.
+    expect(await notificador.procesar(restringido)).toMatchObject({
+      avisos: 0,
+      duplicados: 1,
+    });
+    expect(
+      await notificador.procesar(
+        ev('RestriccionLevantada', { usuarioId: USUARIO }),
+      ),
+    ).toMatchObject({ avisos: 1 });
+    expect(canales.correo.enviados).toHaveLength(2);
+    expect(canales.correo.enviados[0].asunto).toBe(
+      'Acciones UD: Sus operaciones fueron restringidas',
+    );
+    expect(canales.sms.enviados).toHaveLength(0);
+    expect((await avisos()).map((a) => a.codigo).sort()).toEqual([
+      'RESTRICCION',
+      'RESTRICCION_LEVANTADA',
+    ]);
+  });
+
+  it('del cambio de estado de ms01 solo avisa el que hizo un administrador', async () => {
+    const actor = { actorId: OTRO, motivo: 'Revisión manual' };
+    expect(
+      await notificador.procesar(
+        ev('UsuarioEstadoCambiado', {
+          usuarioId: USUARIO,
+          estadoAnterior: 'ACTIVO',
+          estadoNuevo: 'OPERACIONES_RESTRINGIDAS',
+          actorId: null,
+        }),
+      ),
+    ).toEqual({ tipo: 'ignorado' });
+    expect(
+      await notificador.procesar(
+        ev('UsuarioEstadoCambiado', {
+          usuarioId: USUARIO,
+          estadoAnterior: 'ACTIVO',
+          estadoNuevo: 'OPERACIONES_RESTRINGIDAS',
+          ...actor,
+        }),
+      ),
+    ).toMatchObject({ avisos: 1 });
+    expect(canales.correo.enviados[0].texto).toContain('Revisión manual');
+    const cambio = (anterior: string, nuevo: string) =>
+      cambioDeEstado(
+        ev('UsuarioEstadoCambiado', {
+          usuarioId: USUARIO,
+          estadoAnterior: anterior,
+          estadoNuevo: nuevo,
+          ...actor,
+        }),
+        'America/Bogota',
+      )?.codigo;
+    expect(cambio('OPERACIONES_RESTRINGIDAS', 'ACTIVO')).toBe(
+      'RESTRICCION_LEVANTADA',
+    );
+    expect(cambio('ACTIVO', 'INACTIVO')).toBeUndefined();
+    expect(cambio('OPERACIONES_RESTRINGIDAS', 'INACTIVO')).toBeUndefined();
+    expect(
+      cambio('OPERACIONES_RESTRINGIDAS', 'OPERACIONES_RESTRINGIDAS'),
+    ).toBeUndefined();
   });
 
   it('la cuenta rechazada va siempre por correo y por los canales de saldo', async () => {
