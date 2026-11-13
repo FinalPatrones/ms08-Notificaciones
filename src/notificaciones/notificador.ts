@@ -46,6 +46,8 @@ import {
   ordenEjecutada,
   ordenEstado,
   ordenRechazada,
+  restriccion,
+  restriccionLevantada,
   saldoActualizado,
   transferenciaRechazada,
 } from './plantillas.js';
@@ -141,6 +143,12 @@ export class Notificador {
         return this.cuentaBroker(evento);
       case 'AlertaDisparada':
         return this.alUsuario(evento, alertaDisparada(evento), 'ALERTA_PRECIO');
+      case 'UsuarioRestringido':
+        return this.porCorreo(evento, restriccion(evento, zona));
+      case 'RestriccionLevantada':
+        return this.porCorreo(evento, restriccionLevantada(evento, zona));
+      case 'UsuarioEstadoCambiado':
+        return this.porCorreo(evento, cambioDeEstado(evento, zona));
       case 'MercadoAbierto':
         return this.aInteresados(evento, mercado(evento, zona), [
           'MERCADO_APERTURA',
@@ -175,6 +183,26 @@ export class Notificador {
       evento.eventId,
       usuarioId,
       bienvenida(evento),
+      ['EMAIL'],
+    );
+    return resultado(creado ? 1 : 0, creado ? 0 : 1);
+  }
+
+  /**
+   * Avisos que el usuario no puede apagar (restricción y su levantamiento): van
+   * siempre por correo y quedan en el centro de notificaciones.
+   */
+  private async porCorreo(
+    evento: Evento,
+    aviso: Aviso | null,
+  ): Promise<ResultadoEvento> {
+    if (!aviso) {
+      return { tipo: 'ignorado' };
+    }
+    const creado = await this.notificar(
+      evento.eventId,
+      uuid(evento, 'usuarioId'),
+      aviso,
       ['EMAIL'],
     );
     return resultado(creado ? 1 : 0, creado ? 0 : 1);
@@ -471,4 +499,24 @@ export function esperar(ms: number): Promise<void> {
   return ms <= 0
     ? Promise.resolve()
     : new Promise((resolver) => setTimeout(resolver, ms));
+}
+
+/**
+ * E03 de ms01. Solo se avisa el cambio que hizo un administrador directamente en
+ * ms01 (`actorId` presente) hacia o desde `OPERACIONES_RESTRINGIDAS`: el que
+ * llega sin actor es la consecuencia de un E28/E29 de ms09, que ya se avisó.
+ */
+export function cambioDeEstado(evento: Evento, zona: string): Aviso | null {
+  if (!textoOpcional(evento, 'actorId')) {
+    return null;
+  }
+  const anterior = textoOpcional(evento, 'estadoAnterior');
+  const nuevo = textoOpcional(evento, 'estadoNuevo');
+  if (nuevo === 'OPERACIONES_RESTRINGIDAS' && anterior !== nuevo) {
+    return restriccion(evento, zona);
+  }
+  if (anterior === 'OPERACIONES_RESTRINGIDAS' && nuevo === 'ACTIVO') {
+    return restriccionLevantada(evento, zona);
+  }
+  return null;
 }

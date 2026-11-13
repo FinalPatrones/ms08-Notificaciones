@@ -42,7 +42,9 @@ export type CodigoAviso =
   | 'ALERTA_PRECIO'
   | 'ALARMA_TECNICA'
   | 'BIENVENIDA'
-  | 'CUENTA_BROKER';
+  | 'CUENTA_BROKER'
+  | 'RESTRICCION'
+  | 'RESTRICCION_LEVANTADA';
 
 export interface Aviso {
   codigo: CodigoAviso;
@@ -199,7 +201,7 @@ export function ordenEstado(evento: Evento): Aviso | null {
   const motivo = textoOpcional(evento, 'motivo');
   const parrafos = [`Su orden de ${lado(evento)} de ${ticker} ${cambio}.`];
   if (motivo && estado !== 'ENVIADA') {
-    parrafos.push(`Motivo: ${motivo}`);
+    parrafos.push(`Motivo: ${motivo}${/[.!?]$/.test(motivo) ? '' : '.'}`);
   }
   return aviso(
     'ORDEN_ESTADO',
@@ -460,6 +462,54 @@ export function alarmaTecnica(evento: Evento, zona: string): Aviso {
     `Alarma ${nivel === 'CRITICA' ? 'crítica' : 'técnica'} en ${componente}`,
     parrafos,
   );
+}
+
+/** Página del frontend que explica qué puede hacer una cuenta restringida. */
+const ENLACE_RESTRINGIDA = '/cuenta-restringida';
+
+/**
+ * E28 `UsuarioRestringido` (ms09) o E03 de un administrador hacia
+ * `OPERACIONES_RESTRINGIDAS`: el usuario ya no puede crear órdenes. Le dice
+ * desde cuándo, por qué y hasta cuándo (si la restricción tiene plazo); al
+ * vencer no se levanta sola, la levanta un administrador (acta de la reunión 3).
+ */
+export function restriccion(evento: Evento, zona: string): Aviso {
+  const motivo = textoOpcional(evento, 'motivo');
+  const vence =
+    textoOpcional(evento, 'venceEn') ?? textoOpcional(evento, 'hasta');
+  const horas = evento['horas'];
+  const parrafos = [
+    `Desde el ${fechaHora(evento.ocurridoEn, zona)} su cuenta tiene operaciones restringidas: puede consultar su portafolio, sus órdenes y el mercado, pero no crear órdenes nuevas.`,
+  ];
+  if (motivo) {
+    parrafos.push(`Motivo: ${motivo}${/[.!?]$/.test(motivo) ? '' : '.'}`);
+  }
+  parrafos.push(
+    vence && !Number.isNaN(Date.parse(vence))
+      ? `La restricción es ${typeof horas === 'number' ? `de ${horas} horas, ` : ''}hasta el ${fechaHora(vence, zona)}. Cumplido el plazo, un administrador revisa su caso y la levanta; le avisaremos por este medio.`
+      : 'Un administrador revisará su caso y le avisaremos por este medio cuando la levante.',
+  );
+  parrafos.push(
+    'Si tiene la sesión abierta, el cambio se aplica en pocos minutos o al volver a iniciar sesión.',
+  );
+  return aviso(
+    'RESTRICCION',
+    'Sus operaciones fueron restringidas',
+    parrafos,
+    ENLACE_RESTRINGIDA,
+  );
+}
+
+/**
+ * E29 `RestriccionLevantada` (ms09) o E03 de un administrador que devuelve la
+ * cuenta a `ACTIVO`. El motivo del levantamiento es una nota interna y no se
+ * muestra al usuario.
+ */
+export function restriccionLevantada(evento: Evento, zona: string): Aviso {
+  return aviso('RESTRICCION_LEVANTADA', 'Ya puede volver a operar', [
+    `El ${fechaHora(evento.ocurridoEn, zona)} un administrador levantó la restricción de su cuenta: ya puede crear órdenes de nuevo.`,
+    'Si tiene la sesión abierta, el cambio se aplica en pocos minutos o al volver a iniciar sesión.',
+  ]);
 }
 
 /** E01: bienvenida al terminar el registro (siempre por correo). */
