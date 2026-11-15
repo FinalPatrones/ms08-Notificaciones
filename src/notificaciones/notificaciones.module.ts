@@ -1,4 +1,9 @@
 import {
+  AdministracionController,
+  CONSULTA_PROVEEDORES,
+} from '../administracion/administracion.controller.js';
+import { ConsultaProveedores } from '../administracion/proveedores.js';
+import {
   Inject,
   Injectable,
   Logger,
@@ -58,7 +63,7 @@ class CierreMongo implements OnApplicationShutdown {
  */
 @Module({
   imports: [EnviosModule],
-  controllers: [NotificacionesController],
+  controllers: [NotificacionesController, AdministracionController],
   providers: [
     {
       provide: CONFIGURACION_NOTIFICACIONES,
@@ -122,6 +127,11 @@ class CierreMongo implements OnApplicationShutdown {
         }
         return TiempoRealRedis.desdeUrl(c.redisUrl);
       },
+    },
+    {
+      provide: CONSULTA_PROVEEDORES,
+      inject: [CONFIGURACION_ENVIOS],
+      useFactory: (c: ConfiguracionEnvios) => new ConsultaProveedores(c),
     },
     CierreMongo,
     Notificador,

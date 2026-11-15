@@ -12,6 +12,7 @@ import {
   type AlmacenNotificaciones,
   type Contacto,
   EQUIPO_TECNICO,
+  type Notificacion,
   type Entrega,
 } from './almacen.js';
 import {
@@ -37,6 +38,7 @@ import {
 import {
   type Aviso,
   alarmaTecnica,
+  avisoGuardado,
   alertaDisparada,
   bienvenida,
   cuentaBrokerRechazada,
@@ -66,6 +68,13 @@ const CANAL_DE: Record<CanalPreferencia, Canal> = {
 };
 
 /** Destino ya resuelto (o la razón por la que no hay). */
+const PREFERENCIA_DE: Record<Canal, CanalPreferencia> = {
+  correo: 'EMAIL',
+  sms: 'SMS',
+  whatsapp: 'WHATSAPP',
+  telegram: 'TELEGRAM',
+};
+
 interface Destino {
   canal: Canal;
   destino?: string;
@@ -412,6 +421,54 @@ export class Notificador {
       `Aviso ${aviso.codigo} ${id}: ${entregas.map((e) => `${e.canal}=${e.estado}`).join(', ') || 'solo centro de notificaciones'}`,
     );
     return true;
+  }
+
+  /**
+   * Administración (`POST /admin/envios/{id}/reintentar`): vuelve a enviar solo los
+   * canales que quedaron `fallido`, con el contacto actual del destinatario. Las
+   * demás entregas no se tocan. `undefined` si el aviso no existe.
+   */
+  async reintentar(id: string): Promise<Notificacion | undefined> {
+    const n = await this.almacen.obtenerPorId(id);
+    if (!n) {
+      return undefined;
+    }
+    const fallidos = n.entregas.filter((e) => e.estado === 'fallido');
+    if (fallidos.length === 0) {
+      return n;
+    }
+    const canales = fallidos.map((e) => e.canal);
+    const destinos =
+      n.destinatario === EQUIPO_TECNICO
+        ? canales.map(
+            (canal): Destino =>
+              this.config.destinosAlarmas.find((d) => d.canal === canal) ?? {
+                canal,
+                faltante: 'sin_destino',
+              },
+          )
+        : await this.destinos(
+            n.destinatario,
+            canales.map((c) => PREFERENCIA_DE[c]),
+          );
+    const aviso = avisoGuardado(n);
+    const nuevas = new Map<Canal, Entrega>();
+    for (const d of destinos) {
+      const previa = fallidos.find((e) => e.canal === d.canal);
+      const entrega = await this.enviarA(d, aviso);
+      nuevas.set(d.canal, {
+        ...entrega,
+        intentos: (previa?.intentos ?? 0) + entrega.intentos,
+      });
+    }
+    const entregas = n.entregas.map((e) =>
+      e.estado === 'fallido' ? (nuevas.get(e.canal) ?? e) : e,
+    );
+    await this.almacen.guardarEntregas(id, entregas);
+    this.logger.log(
+      `Reintento de ${id}: ${[...nuevas.values()].map((e) => `${e.canal}=${e.estado}`).join(', ')}`,
+    );
+    return { ...n, entregas };
   }
 
   private async enviarA(d: Destino, aviso: Aviso): Promise<Entrega> {

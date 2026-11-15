@@ -81,6 +81,16 @@ export interface AlmacenNotificaciones {
   /** `false` si el aviso no existe o es de otro destinatario. */
   marcarLeida(destinatario: string, id: string): Promise<boolean>;
   marcarTodasLeidas(destinatario: string): Promise<number>;
+
+  /** Administración: avisos con al menos una entrega `fallido`, del más reciente al más antiguo. */
+  fallidos(pagina: number, tamano: number): Promise<PaginaFallidos>;
+  /** Administración: un aviso por su id, sea de quien sea. */
+  obtenerPorId(id: string): Promise<Notificacion | undefined>;
+}
+
+export interface PaginaFallidos {
+  items: Notificacion[];
+  total: number;
 }
 
 export const ALMACEN_NOTIFICACIONES = Symbol('ALMACEN_NOTIFICACIONES');

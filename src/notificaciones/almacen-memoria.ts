@@ -4,6 +4,7 @@ import {
   type Entrega,
   type FiltroNotificaciones,
   type Notificacion,
+  type PaginaFallidos,
   type PaginaNotificaciones,
   definidos,
 } from './almacen.js';
@@ -117,5 +118,23 @@ export class AlmacenMemoria implements AlmacenNotificaciones {
       }
     }
     return Promise.resolve(cambiadas);
+  }
+
+  fallidos(pagina: number, tamano: number): Promise<PaginaFallidos> {
+    const todos = [...this.avisos.values()]
+      .filter((n) => n.entregas.some((e) => e.estado === 'fallido'))
+      .sort(
+        (a, b) =>
+          b.creadaEn.localeCompare(a.creadaEn) || b.id.localeCompare(a.id),
+      );
+    return Promise.resolve({
+      items: todos.slice((pagina - 1) * tamano, pagina * tamano).map(copia),
+      total: todos.length,
+    });
+  }
+
+  obtenerPorId(id: string): Promise<Notificacion | undefined> {
+    const n = this.avisos.get(id);
+    return Promise.resolve(n && copia(n));
   }
 }

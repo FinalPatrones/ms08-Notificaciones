@@ -295,6 +295,44 @@ describe('Notificador', () => {
     });
   });
 
+  it('el administrador reintenta solo los canales fallidos', async () => {
+    canales.correo.fallas = 5;
+    await notificador.procesar(ejecutada());
+    const [fallida] = await almacen.fallidos(1, 10).then((p) => p.items);
+    expect(fallida.entregas[0].estado).toBe('fallido');
+
+    canales.correo.fallas = 0;
+    const r = await notificador.reintentar(fallida.id);
+    expect(r?.entregas[0]).toMatchObject({ estado: 'enviado', intentos: 4 });
+    expect(canales.correo.enviados.at(-1)?.asunto).toBe(
+      `Acciones UD: ${fallida.titulo}`,
+    );
+    expect((await almacen.fallidos(1, 10)).total).toBe(0);
+
+    // Sin fallidos no envía nada; un id que no existe da undefined.
+    const enviados = canales.correo.enviados.length;
+    await notificador.reintentar(fallida.id);
+    expect(canales.correo.enviados).toHaveLength(enviados);
+    expect(await notificador.reintentar('no-existe')).toBeUndefined();
+  });
+
+  it('reintenta una alarma técnica con los destinos del equipo', async () => {
+    crear({
+      destinosAlarmas: [{ canal: 'correo', destino: 'ops@accionesud.online' }],
+    });
+    canales.correo.fallas = 5;
+    await notificador.procesar(
+      ev('AlarmaTecnica', { componente: 'ms05', mensaje: 'Alpaca 503' }),
+    );
+    const [alarma] = (await almacen.fallidos(1, 10)).items;
+    canales.correo.fallas = 0;
+    const r = await notificador.reintentar(alarma.id);
+    expect(r?.entregas[0].estado).toBe('enviado');
+    expect(canales.correo.enviados.at(-1)?.destino).toBe(
+      'ops@accionesud.online',
+    );
+  });
+
   it('canal sin configuración o sin adaptador → fallido sin reintentos', async () => {
     canales.correo.fallas = 1;
     canales.correo.error = new CanalNoConfiguradoError('correo', 'sin clave');
