@@ -87,6 +87,29 @@ function aviso(
   };
 }
 
+/**
+ * Rearma el aviso de una notificación guardada para reintentar un envío: el historial
+ * guarda el título, el texto y el enlace; el asunto y el correo salen de ahí.
+ */
+export function avisoGuardado(n: {
+  codigo: CodigoAviso;
+  titulo: string;
+  texto: string;
+  enlace?: string;
+}): Aviso {
+  const cuerpo = n.texto.startsWith(PREFIJO)
+    ? n.texto.slice(PREFIJO.length)
+    : n.texto;
+  return {
+    codigo: n.codigo,
+    titulo: n.titulo,
+    texto: n.texto,
+    asunto: `Acciones UD: ${n.titulo}`,
+    html: correoAviso(n.titulo, [cuerpo], n.enlace),
+    ...(n.enlace === undefined ? {} : { enlace: n.enlace }),
+  };
+}
+
 /** E12 / E13: una ejecución (total o parcial) de la orden. */
 export function ordenEjecutada(evento: Evento, zona: string): Aviso {
   const ticker = texto(evento, 'ticker');

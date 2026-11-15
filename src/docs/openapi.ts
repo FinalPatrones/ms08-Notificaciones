@@ -25,6 +25,7 @@ export function crearDocumento(app: INestApplication): OpenAPIObject {
       'jwt',
     )
     .addTag(ETIQUETA_INTERNO, 'Solo red backend; nunca se publica en inf01.')
+    .addTag('Administración', 'Solo el rol ADMINISTRADOR.')
     .addTag(ETIQUETA_SALUD)
     .build();
   return SwaggerModule.createDocument(app, configuracion);

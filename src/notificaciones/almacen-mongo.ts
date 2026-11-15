@@ -5,6 +5,7 @@ import {
   type Entrega,
   type FiltroNotificaciones,
   type Notificacion,
+  type PaginaFallidos,
   type PaginaNotificaciones,
   definidos,
 } from './almacen.js';
@@ -47,6 +48,7 @@ export class AlmacenMongo implements AlmacenNotificaciones {
     await this.prefs.createIndex({ interesesMercado: 1 });
     await this.avisos.createIndex({ destinatario: 1, creadaEn: -1 });
     await this.avisos.createIndex({ destinatario: 1, leida: 1 });
+    await this.avisos.createIndex({ 'entregas.estado': 1, creadaEn: -1 });
   }
 
   async guardarPreferencias(p: Preferencias): Promise<void> {
@@ -154,5 +156,24 @@ export class AlmacenMongo implements AlmacenNotificaciones {
       { $set: { leida: true } },
     );
     return r.modifiedCount;
+  }
+
+  async fallidos(pagina: number, tamano: number): Promise<PaginaFallidos> {
+    const consulta = { 'entregas.estado': 'fallido' };
+    const [docs, total] = await Promise.all([
+      this.avisos
+        .find(consulta)
+        .sort({ creadaEn: -1, _id: -1 })
+        .skip((pagina - 1) * tamano)
+        .limit(tamano)
+        .toArray(),
+      this.avisos.countDocuments(consulta),
+    ]);
+    return { items: docs.map(deDocNotificacion), total };
+  }
+
+  async obtenerPorId(id: string): Promise<Notificacion | undefined> {
+    const doc = await this.avisos.findOne({ _id: id });
+    return doc ? deDocNotificacion(doc) : undefined;
   }
 }

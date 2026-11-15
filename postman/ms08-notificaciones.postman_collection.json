@@ -651,6 +651,181 @@
           }
         }
       ]
+    },
+    {
+      "name": "Plantillas sin rol de administrador",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/plantillas",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "INVERSIONISTA"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plantillas de los avisos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/plantillas",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con un ejemplo por plantilla', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const lista = pm.response.json();",
+              "  pm.expect(lista.map((p) => p.codigo)).to.include('ORDEN_EJECUTADA');",
+              "  lista.forEach((p) => pm.expect(p.ejemplo.html).to.include('<!doctype html>'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Una plantilla que no existe",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/plantillas/NO_EXISTE",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Envíos fallidos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/envios/fallidos?pagina=1&tamano=10",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 paginado', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include.keys('items', 'total', 'pagina', 'tamano');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reintentar un aviso que no existe",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/admin/envios/no-existe/reintentar",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Estado de los proveedores",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/envios/proveedores",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con Resend, Twilio y Telegram sin credenciales', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.proveedores.map((p) => p.proveedor)).to.eql(['Resend', 'Twilio', 'Telegram']);",
+              "  pm.expect(pm.response.text()).to.not.match(/re_|AC[0-9a-f]{32}/);",
+              "});"
+            ]
+          }
+        }
+      ]
     }
   ],
   "variable": [

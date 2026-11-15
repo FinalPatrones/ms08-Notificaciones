@@ -20,9 +20,11 @@
 | POST | `/interno/envios` | Interno | Envío bajo demanda por SMS, WhatsApp, correo o Telegram (reportes, administración). |
 | POST | `/interno/envios/prueba` | Interno · solo con `ENVIOS_PRUEBA_HABILITADOS=true` | Envía un mensaje de prueba por un canal para verificar la integración. Apagado responde 404. |
 | GET | `/interno/envios/simulados?destino=` | Interno · solo en modo simulado con `ENVIOS_PRUEBA_HABILITADOS=true` | Buzón en memoria (últimos 50) de lo que "envió" el modo simulado; las pruebas de integración leen aquí el código MFA. En cualquier otro caso responde 404. |
-| GET, PUT | `/admin/plantillas/{id}` | JWT · administrador | Consulta o edita una plantilla. |
-| GET | `/admin/envios/fallidos` | JWT · administrador | Envíos fallidos o en la DLQ. |
-| POST | `/admin/envios/{id}/reintentar` | JWT · administrador | Reintenta un envío. |
+| GET | `/admin/plantillas` | JWT · administrador | **Implementado (14-nov):** catálogo de avisos con descripción, eventos que los generan, destinatarios (`PREFERENCIAS`, `CORREO`, `INTERESADOS`, `EQUIPO`) y un `ejemplo` (`titulo`, `texto`, `asunto`, `html`) con datos ficticios. Las plantillas viven en el código. |
+| GET | `/admin/plantillas/{codigo}` | JWT · administrador | **Implementado (14-nov):** una plantilla; 404 si no existe. La edición (PUT) no se implementa. |
+| GET | `/admin/envios/fallidos?pagina=&tamano=` | JWT · administrador | **Implementado (14-nov):** avisos con alguna entrega `fallido`, `{ items, total, pagina, tamano }` (`tamano` 1–50). |
+| POST | `/admin/envios/{id}/reintentar` | JWT · administrador | **Implementado (14-nov):** reenvía solo los canales `fallido` con el contacto actual; 200 con el aviso y sus entregas, 404 si no existe. |
+| GET | `/admin/envios/proveedores` | JWT · administrador | **Implementado (14-nov):** estado de Resend (`/domains`), Twilio (cuenta) y Telegram (`getMe`): `OPERATIVO`, `CAIDO`, `NO_CONFIGURADO`, `SIMULADO` o `APAGADO`, con latencia y detalle sin credenciales; se guarda 60 s. |
 | POST | `/webhooks/twilio/estado` | Webhook (firma Twilio) | Callback de estado de entrega. |
 
 ### Esquemas implementados (25-oct-2026)

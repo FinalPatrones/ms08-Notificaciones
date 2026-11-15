@@ -6,6 +6,8 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 14-nov · **Administración de notificaciones e integraciones** (UI-ADM-06 y UI-ADM-08): `GET /admin/plantillas` y `/admin/plantillas/{codigo}` (catálogo con ejemplo; sin edición), `GET /admin/envios/fallidos`, `POST /admin/envios/{id}/reintentar` (solo los canales fallidos) y `GET /admin/envios/proveedores` (Resend, Twilio, Telegram). Rol ADMINISTRADOR por `X-Usuario-Roles`. Rama `feat/ms08/administracion/plantillas-envios-integraciones`. Apunte `2026-11-14-administracion-notificaciones.md`.
+- [ ] Edición de plantillas (`PUT /admin/plantillas/{id}`): hoy viven en el código.
 - [x] 12-nov · Aviso de restricción de operaciones (AUD-226): `UsuarioRestringido` y `RestriccionLevantada` de ms09, y el cambio de estado que hace un administrador directo en ms01 (E03 con `actorId`), siempre por correo y en el centro de notificaciones. Rama `feat/ms08/cumplimiento/aviso-restriccion`.
 - [x] 12-nov · Aviso de cuenta rechazada por Alpaca (E15 `REJECTED`): por correo siempre y por los canales de saldo, con los campos a corregir o "en revisión" si es interno. El aviso de depósito rechazado por `CUENTA_RECHAZADA` enlaza a la corrección. Rama `feat/ms08/cuentas/aviso-cuenta-rechazada`.
 - [x] 09-nov · Aviso de `TransferenciaRechazada` (E33): depósito o retiro rechazado por Alpaca y revertido, con el motivo explicado. Rama `feat/ms08/fondos/aviso-transferencia-rechazada`.
