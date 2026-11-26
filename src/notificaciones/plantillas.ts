@@ -44,7 +44,10 @@ export type CodigoAviso =
   | 'BIENVENIDA'
   | 'CUENTA_BROKER'
   | 'RESTRICCION'
-  | 'RESTRICCION_LEVANTADA';
+  | 'RESTRICCION_LEVANTADA'
+  | 'ACTIVIDAD_INUSUAL'
+  | 'ANOMALIA_DETECTADA'
+  | 'CASO_FRAUDE';
 
 export interface Aviso {
   codigo: CodigoAviso;
@@ -507,10 +510,13 @@ export function restriccion(evento: Evento, zona: string): Aviso {
   if (motivo) {
     parrafos.push(`Motivo: ${motivo}${/[.!?]$/.test(motivo) ? '' : '.'}`);
   }
+  const fraude = textoOpcional(evento, 'origen') === 'FRAUDE';
   parrafos.push(
-    vence && !Number.isNaN(Date.parse(vence))
-      ? `La restricción es ${typeof horas === 'number' ? `de ${horas} horas, ` : ''}hasta el ${fechaHora(vence, zona)}. Cumplido el plazo, un administrador revisa su caso y la levanta; le avisaremos por este medio.`
-      : 'Un administrador revisará su caso y le avisaremos por este medio cuando la levante.',
+    fraude
+      ? 'La restricción no tiene fecha de vencimiento: el equipo de cumplimiento confirmó un caso de fraude en su cuenta. Si cree que es un error, comuníquese con soporte; si el caso se descarta, le avisaremos por este medio.'
+      : vence && !Number.isNaN(Date.parse(vence))
+        ? `La restricción es ${typeof horas === 'number' ? `de ${horas} horas, ` : ''}hasta el ${fechaHora(vence, zona)}. Cumplido el plazo, un administrador revisa su caso y la levanta; le avisaremos por este medio.`
+        : 'Un administrador revisará su caso y le avisaremos por este medio cuando la levante.',
   );
   parrafos.push(
     'Si tiene la sesión abierta, el cambio se aplica en pocos minutos o al volver a iniciar sesión.',
@@ -621,4 +627,100 @@ export function correoAviso(
 </table>
 </body>
 </html>`;
+}
+
+/** Prefijo de las pantallas de cada rol interno en el frontend. */
+export type ZonaInterna = 'cumplimiento' | 'admin' | 'junta';
+
+/**
+ * E30 `AnomaliaDetectada` (ms09, S7-08) para el propio usuario: un aviso de
+ * seguridad, sin el detalle de la regla (es información de cumplimiento). Si la
+ * anomalía lo restringió, el aviso de `UsuarioRestringido` ya le explica qué pasa.
+ */
+export function actividadInusual(evento: Evento, zona: string): Aviso {
+  const restringido = evento['restringido'] === true;
+  const parrafos = [
+    `El ${fechaHora(evento.ocurridoEn, zona)} detectamos actividad inusual en su cuenta y el equipo de cumplimiento la revisará.`,
+    restringido
+      ? 'Mientras tanto sus operaciones quedaron restringidas; le enviamos el detalle en otro aviso.'
+      : 'Por ahora puede seguir operando con normalidad. Si no reconoce las operaciones recientes, cambie su contraseña y comuníquese con soporte.',
+  ];
+  return aviso(
+    'ACTIVIDAD_INUSUAL',
+    'Detectamos actividad inusual en su cuenta',
+    parrafos,
+    '/app/ordenes',
+  );
+}
+
+/** E30 para el oficial de cumplimiento y el administrador: qué regla y por qué. */
+export function anomaliaDetectada(evento: Evento, zona: ZonaInterna): Aviso {
+  const nombre = textoOpcional(evento, 'nombreRegla') ?? texto(evento, 'regla');
+  const explicacion = textoOpcional(evento, 'explicacion');
+  const parrafos = [
+    `Regla «${nombre}» sobre el usuario ${texto(evento, 'usuarioId')}.`,
+  ];
+  if (explicacion) {
+    parrafos.push(explicacion);
+  }
+  parrafos.push(
+    evento['restringido'] === true
+      ? 'El usuario quedó con operaciones restringidas automáticamente.'
+      : 'El usuario sigue operando: revise la alerta y decida si abre un caso.',
+  );
+  const enlace =
+    zona === 'admin' ? '/admin/casos-fraude' : '/cumplimiento/alertas';
+  return aviso('ANOMALIA_DETECTADA', `Anomalía: ${nombre}`, parrafos, enlace);
+}
+
+const ESTADO_CASO: Record<string, string> = {
+  ABIERTO: 'abierto',
+  EN_INVESTIGACION: 'en investigación',
+  CONFIRMADO: 'confirmado como fraude',
+  DESCARTADO: 'descartado',
+};
+
+/**
+ * `CasoFraudeActualizado` (ms09, S7-08) para el personal interno. Solo la apertura
+ * y los cambios de estado generan aviso; las notas y las anomalías vinculadas
+ * quedan en el historial del caso. Del usuario solo se muestra la cédula (S7-06).
+ */
+export function casoFraude(evento: Evento, zona: ZonaInterna): Aviso | null {
+  const accion = textoOpcional(evento, 'accion');
+  if (accion !== 'APERTURA' && accion !== 'CAMBIO_ESTADO') {
+    return null;
+  }
+  const valor = evento['numero'];
+  const numero =
+    typeof valor === 'number' || typeof valor === 'string' ? String(valor) : '';
+  const estado = texto(evento, 'estado');
+  const cedula = textoOpcional(evento, 'numeroDocumento');
+  const quien = cedula
+    ? `el usuario con cédula ${cedula}`
+    : `el usuario ${texto(evento, 'usuarioId')}`;
+  const automatico = textoOpcional(evento, 'origen') === 'AUTOMATICO';
+  const parrafos =
+    accion === 'APERTURA'
+      ? [
+          `Se abrió ${automatico ? 'automáticamente ' : ''}el caso de fraude ${numero} sobre ${quien}.`,
+          textoOpcional(evento, 'resumen') ?? '',
+        ].filter(Boolean)
+      : [
+          `El caso de fraude ${numero} sobre ${quien} quedó ${ESTADO_CASO[estado] ?? estado}.`,
+        ];
+  if (evento['fraudulento'] === true) {
+    parrafos.push(
+      'El usuario quedó marcado como fraudulento y con operaciones restringidas sin vencimiento.',
+    );
+  }
+  const titulo =
+    accion === 'APERTURA'
+      ? `Caso de fraude ${numero} abierto`
+      : `Caso de fraude ${numero}: ${ESTADO_CASO[estado] ?? estado}`;
+  return aviso(
+    'CASO_FRAUDE',
+    titulo,
+    parrafos,
+    `/${zona}/casos-fraude/${encodeURIComponent(texto(evento, 'casoId'))}`,
+  );
 }

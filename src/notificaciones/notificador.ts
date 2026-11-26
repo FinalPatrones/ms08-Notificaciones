@@ -20,7 +20,7 @@ import {
   type ConfiguracionNotificaciones,
 } from './configuracion.js';
 import { CuotaEnvios } from './cuota.js';
-import { DIRECTORIO, type Directorio } from './directorio.js';
+import { DIRECTORIO, type Directorio, type RolInterno } from './directorio.js';
 import {
   PUBLICADOR_TIEMPO_REAL,
   type PublicadorTiempoReal,
@@ -37,7 +37,11 @@ import {
 } from './eventos.js';
 import {
   type Aviso,
+  type ZonaInterna,
+  actividadInusual,
   alarmaTecnica,
+  anomaliaDetectada,
+  casoFraude,
   avisoGuardado,
   alertaDisparada,
   bienvenida,
@@ -59,6 +63,13 @@ export type ResultadoEvento =
   | { tipo: 'ignorado' }
   | { tipo: 'replicado' }
   | { tipo: 'notificado'; avisos: number; duplicados: number };
+
+/** Pantallas de cada rol interno (el enlace del aviso depende de quién lo recibe). */
+const ZONA_DE: Record<RolInterno, ZonaInterna> = {
+  OFICIAL_CUMPLIMIENTO: 'cumplimiento',
+  ADMINISTRADOR: 'admin',
+  JUNTA_DIRECTIVA: 'junta',
+};
 
 const CANAL_DE: Record<CanalPreferencia, Canal> = {
   EMAIL: 'correo',
@@ -174,6 +185,10 @@ export class Notificador {
         ]);
       case 'AlarmaTecnica':
         return this.alEquipo(evento, alarmaTecnica(evento, zona));
+      case 'AnomaliaDetectada':
+        return this.anomalia(evento);
+      case 'CasoFraudeActualizado':
+        return this.casoFraude(evento);
       default:
         return { tipo: 'ignorado' };
     }
@@ -320,6 +335,105 @@ export class Notificador {
       destinos,
     );
     return resultado(creado ? 1 : 0, creado ? 0 : 1);
+  }
+
+  /**
+   * E30 de ms09 (S7-08): al usuario un aviso de seguridad (por correo, salvo que la
+   * anomalía lo haya restringido: ese aviso ya le llega por E28) y al oficial de
+   * cumplimiento y al administrador el detalle de la regla.
+   */
+  private async anomalia(evento: Evento): Promise<ResultadoEvento> {
+    const usuarioId = uuid(evento, 'usuarioId');
+    const canales: CanalPreferencia[] =
+      evento['restringido'] === true ? [] : ['EMAIL'];
+    const alUsuario = await this.notificar(
+      evento.eventId,
+      usuarioId,
+      actividadInusual(evento, this.config.zona),
+      canales,
+    );
+    const personal = await this.alPersonal(
+      evento,
+      ['OFICIAL_CUMPLIMIENTO', 'ADMINISTRADOR'],
+      (z) => anomaliaDetectada(evento, z),
+      usuarioId,
+    );
+    const avisos = personal.avisos + (alUsuario ? 1 : 0);
+    return resultado(avisos, personal.duplicados + (alUsuario ? 0 : 1));
+  }
+
+  /**
+   * `CasoFraudeActualizado` (S7-08): apertura y cambios de estado al oficial y al
+   * administrador; a la junta directiva solo cuando se confirma un usuario
+   * fraudulento. Quien hizo el cambio no se avisa a sí mismo.
+   */
+  private async casoFraude(evento: Evento): Promise<ResultadoEvento> {
+    if (!casoFraude(evento, 'cumplimiento')) {
+      return { tipo: 'ignorado' };
+    }
+    const roles: RolInterno[] = ['OFICIAL_CUMPLIMIENTO', 'ADMINISTRADOR'];
+    if (evento['fraudulento'] === true) {
+      roles.push('JUNTA_DIRECTIVA');
+    }
+    const { avisos, duplicados } = await this.alPersonal(
+      evento,
+      roles,
+      (z) => casoFraude(evento, z),
+      textoOpcional(evento, 'actorId'),
+    );
+    return resultado(avisos, duplicados);
+  }
+
+  /**
+   * Avisa por correo (y en su centro de notificaciones) al personal con los roles,
+   * en ese orden: quien tiene dos roles recibe un solo aviso, con el enlace de su
+   * primer rol. Los contactos vienen de ms01 y se guardan como réplica.
+   */
+  private async alPersonal(
+    evento: Evento,
+    roles: RolInterno[],
+    plantilla: (zona: ZonaInterna) => Aviso | null,
+    excluir?: string,
+  ): Promise<{ avisos: number; duplicados: number }> {
+    const vistos = new Set<string>(excluir ? [excluir] : []);
+    let avisos = 0;
+    let duplicados = 0;
+    for (const rol of roles) {
+      const aviso = plantilla(ZONA_DE[rol]);
+      if (!aviso) {
+        continue;
+      }
+      for (const persona of await this.directorio.personal(rol)) {
+        if (vistos.has(persona.usuarioId)) {
+          continue;
+        }
+        vistos.add(persona.usuarioId);
+        await this.almacen.guardarContacto(persona);
+        const destinos: Destino[] = [
+          persona.correo
+            ? { canal: 'correo', destino: persona.correo }
+            : { canal: 'correo', faltante: 'sin_correo' },
+        ];
+        if (
+          await this.entregar(
+            evento.eventId,
+            persona.usuarioId,
+            aviso,
+            destinos,
+          )
+        ) {
+          avisos++;
+        } else {
+          duplicados++;
+        }
+      }
+    }
+    if (vistos.size === (excluir ? 1 : 0)) {
+      this.logger.warn(
+        `${evento.tipo} ${evento.eventId}: no hay personal con los roles ${roles.join(', ')}`,
+      );
+    }
+    return { avisos, duplicados };
   }
 
   /** Resuelve los destinos del usuario y entrega. `false` si el aviso ya existía. */

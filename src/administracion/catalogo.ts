@@ -7,7 +7,10 @@ import type { Evento } from '../notificaciones/eventos.js';
 import {
   type Aviso,
   type CodigoAviso,
+  actividadInusual,
   alarmaTecnica,
+  anomaliaDetectada,
+  casoFraude,
   alertaDisparada,
   bienvenida,
   cuentaBrokerRechazada,
@@ -24,7 +27,7 @@ import {
 
 /** A quién llega: según sus preferencias, siempre por correo o al equipo técnico. */
 export type Destinatarios =
-  'PREFERENCIAS' | 'CORREO' | 'INTERESADOS' | 'EQUIPO';
+  'PREFERENCIAS' | 'CORREO' | 'INTERESADOS' | 'EQUIPO' | 'PERSONAL';
 
 export interface Plantilla {
   codigo: CodigoAviso;
@@ -266,6 +269,60 @@ const DEFINICIONES: Definicion[] = [
       restriccionLevantada(
         ev('RestriccionLevantada', { motivo: 'Revisado' }),
         ZONA,
+      ),
+  },
+  {
+    codigo: 'ACTIVIDAD_INUSUAL',
+    nombre: 'Actividad inusual (al usuario)',
+    descripcion:
+      'ms09 detectó una anomalía en la cuenta. Por correo, salvo que la anomalía lo haya restringido.',
+    eventos: ['AnomaliaDetectada'],
+    destinatarios: 'CORREO',
+    generar: () =>
+      actividadInusual(ev('AnomaliaDetectada', { restringido: false }), ZONA),
+  },
+  {
+    codigo: 'ANOMALIA_DETECTADA',
+    nombre: 'Anomalía detectada (cumplimiento)',
+    descripcion:
+      'Regla y explicación de la anomalía para el oficial de cumplimiento y el administrador.',
+    eventos: ['AnomaliaDetectada'],
+    destinatarios: 'PERSONAL',
+    generar: () =>
+      anomaliaDetectada(
+        ev('AnomaliaDetectada', {
+          usuarioId: '11111111-1111-4111-8111-111111111111',
+          regla: 'RAFAGA_ORDENES',
+          nombreRegla: 'Ráfaga de órdenes',
+          explicacion: 'Creó 12 órdenes en 10 minutos; el umbral es 10.',
+          restringido: true,
+        }),
+        'cumplimiento',
+      ),
+  },
+  {
+    codigo: 'CASO_FRAUDE',
+    nombre: 'Caso de fraude',
+    descripcion:
+      'Apertura y cambios de estado de un caso de fraude (oficial y administrador; la junta, al confirmarse).',
+    eventos: ['CasoFraudeActualizado'],
+    destinatarios: 'PERSONAL',
+    generar: () =>
+      requerido(
+        casoFraude(
+          ev('CasoFraudeActualizado', {
+            casoId: '66666666-6666-4666-8666-666666666666',
+            numero: 3,
+            usuarioId: '11111111-1111-4111-8111-111111111111',
+            numeroDocumento: '1012345678',
+            origen: 'AUTOMATICO',
+            resumen: 'Apertura automática (la regla restringió al usuario).',
+            accion: 'APERTURA',
+            estado: 'ABIERTO',
+          }),
+          'cumplimiento',
+        ),
+        'CASO_FRAUDE',
       ),
   },
   {
