@@ -58,13 +58,18 @@ export class FiltroFallidosDto {
 
 /**
  * Administración de notificaciones (UI-ADM-06 y UI-ADM-08). inf01 valida el JWT y
- * pasa `X-Usuario-Id` y `X-Usuario-Roles`; solo entra el rol ADMINISTRADOR.
+ * pasa `X-Usuario-Id` y `X-Usuario-Roles`. El ADMINISTRADOR usa todo; el
+ * OFICIAL_CUMPLIMIENTO solo consulta plantillas y envíos fallidos (UI-OFC-06, HU-43):
+ * no reintenta ni ve el estado de los proveedores.
  * Las plantillas están en el código: aquí se consultan, no se editan.
  */
 @ApiTags(ETIQUETA_ADMINISTRACION)
 @ApiBearerAuth('jwt')
 @ApiUnauthorizedResponse({ description: 'Sin JWT válido (X-Usuario-Id).' })
-@ApiForbiddenResponse({ description: 'No es administrador.' })
+@ApiForbiddenResponse({
+  description:
+    'No es administrador (las consultas de plantillas y fallidos también admiten OFICIAL_CUMPLIMIENTO).',
+})
 @Controller('admin')
 export class AdministracionController {
   constructor(
@@ -86,7 +91,7 @@ export class AdministracionController {
     @Headers('x-usuario-id') usuario?: string,
     @Headers('x-usuario-roles') roles?: string,
   ): Plantilla[] {
-    exigirAdministrador(usuario, roles);
+    exigirLectura(usuario, roles);
     return catalogo();
   }
 
@@ -99,7 +104,7 @@ export class AdministracionController {
     @Headers('x-usuario-id') usuario?: string,
     @Headers('x-usuario-roles') roles?: string,
   ): Plantilla {
-    exigirAdministrador(usuario, roles);
+    exigirLectura(usuario, roles);
     const p = plantilla(codigo);
     if (!p) {
       throw new NotFoundException('La plantilla no existe');
@@ -124,7 +129,7 @@ export class AdministracionController {
     pagina: number;
     tamano: number;
   }> {
-    exigirAdministrador(usuario, roles);
+    exigirLectura(usuario, roles);
     const pagina = await this.almacen.fallidos(filtro.pagina, filtro.tamano);
     return { ...pagina, pagina: filtro.pagina, tamano: filtro.tamano };
   }
@@ -167,16 +172,39 @@ export class AdministracionController {
   }
 }
 
-/** 401 sin usuario (inf01 no validó el JWT); 403 si no es ADMINISTRADOR. */
-export function exigirAdministrador(
+/** 401 sin usuario (inf01 no validó el JWT); 403 si no tiene alguno de los roles. */
+function exigirRol(
   usuario: string | undefined,
   roles: string | undefined,
+  permitidos: readonly string[],
+  mensaje: string,
 ): void {
   if (!usuario?.trim()) {
     throw new UnauthorizedException('Falta el usuario autenticado');
   }
   const lista = (roles ?? '').split(',').map((r) => r.trim());
-  if (!lista.includes('ADMINISTRADOR')) {
-    throw new ForbiddenException('Solo el administrador');
+  if (!permitidos.some((rol) => lista.includes(rol))) {
+    throw new ForbiddenException(mensaje);
   }
+}
+
+/** Reintentos y proveedores: solo ADMINISTRADOR. */
+export function exigirAdministrador(
+  usuario: string | undefined,
+  roles: string | undefined,
+): void {
+  exigirRol(usuario, roles, ['ADMINISTRADOR'], 'Solo el administrador');
+}
+
+/** Consultas (plantillas y fallidos): ADMINISTRADOR u OFICIAL_CUMPLIMIENTO (UI-OFC-06). */
+export function exigirLectura(
+  usuario: string | undefined,
+  roles: string | undefined,
+): void {
+  exigirRol(
+    usuario,
+    roles,
+    ['ADMINISTRADOR', 'OFICIAL_CUMPLIMIENTO'],
+    'Solo el administrador o el oficial de cumplimiento',
+  );
 }

@@ -796,6 +796,114 @@
       ]
     },
     {
+      "name": "Oficial de cumplimiento consulta las plantillas",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/plantillas",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "OFICIAL_CUMPLIMIENTO"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Oficial de cumplimiento consulta los envíos fallidos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/envios/fallidos",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "OFICIAL_CUMPLIMIENTO"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con items', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('items'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Oficial de cumplimiento no reintenta",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/admin/envios/no-existe/reintentar",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "OFICIAL_CUMPLIMIENTO"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Oficial de cumplimiento no ve los proveedores",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/envios/proveedores",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "{{usuarioId}}"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "OFICIAL_CUMPLIMIENTO"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Estado de los proveedores",
       "request": {
         "method": "GET",
