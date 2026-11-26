@@ -6,6 +6,9 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 25-nov · **Lectura para el oficial de cumplimiento (UI-OFC-06, HU-43):** `GET /admin/plantillas`, `/admin/plantillas/{codigo}` y `/admin/envios/fallidos` admiten también `OFICIAL_CUMPLIMIENTO`; reintentar y el estado de los proveedores siguen solo para ADMINISTRADOR. Rama `feat/ms08/administracion/lectura-oficial`. Apunte `2026-11-25-lectura-oficial.md`.
+- [ ] El `package-lock.json` de `main` no coincide con `package.json` (`npm ci` falla: "Missing: typescript@5.9.3 from lock file"); regenerarlo en una rama `chore/ms08/…`.
+
 - [x] 14-nov · **Administración de notificaciones e integraciones** (UI-ADM-06 y UI-ADM-08): `GET /admin/plantillas` y `/admin/plantillas/{codigo}` (catálogo con ejemplo; sin edición), `GET /admin/envios/fallidos`, `POST /admin/envios/{id}/reintentar` (solo los canales fallidos) y `GET /admin/envios/proveedores` (Resend, Twilio, Telegram). Rol ADMINISTRADOR por `X-Usuario-Roles`. Rama `feat/ms08/administracion/plantillas-envios-integraciones`. Apunte `2026-11-14-administracion-notificaciones.md`.
 - [ ] Edición de plantillas (`PUT /admin/plantillas/{id}`): hoy viven en el código.
 - [x] 12-nov · Aviso de restricción de operaciones (AUD-226): `UsuarioRestringido` y `RestriccionLevantada` de ms09, y el cambio de estado que hace un administrador directo en ms01 (E03 con `actorId`), siempre por correo y en el centro de notificaciones. Rama `feat/ms08/cumplimiento/aviso-restriccion`.

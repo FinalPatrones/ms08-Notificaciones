@@ -4,6 +4,10 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 
 const ADMIN = { 'x-usuario-id': 'admin-1', 'x-usuario-roles': 'ADMINISTRADOR' };
+const OFICIAL = {
+  'x-usuario-id': 'oficial-1',
+  'x-usuario-roles': 'OFICIAL_CUMPLIMIENTO',
+};
 
 /** Administración de notificaciones con el almacén en memoria y el modo simulado. */
 describe('Administración de notificaciones (e2e)', () => {
@@ -29,6 +33,27 @@ describe('Administración de notificaciones (e2e)', () => {
     await request(app.getHttpServer())
       .get('/admin/plantillas')
       .set({ 'x-usuario-id': 'u1', 'x-usuario-roles': 'INVERSIONISTA' })
+      .expect(403);
+  });
+
+  it('el oficial de cumplimiento solo consulta (UI-OFC-06)', async () => {
+    const servidor = app.getHttpServer();
+    await request(servidor).get('/admin/plantillas').set(OFICIAL).expect(200);
+    await request(servidor)
+      .get('/admin/plantillas/BIENVENIDA')
+      .set(OFICIAL)
+      .expect(200);
+    await request(servidor)
+      .get('/admin/envios/fallidos')
+      .set(OFICIAL)
+      .expect(200);
+    await request(servidor)
+      .post('/admin/envios/no-existe/reintentar')
+      .set(OFICIAL)
+      .expect(403);
+    await request(servidor)
+      .get('/admin/envios/proveedores')
+      .set(OFICIAL)
       .expect(403);
   });
 
