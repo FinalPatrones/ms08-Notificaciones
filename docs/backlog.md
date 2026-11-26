@@ -25,6 +25,8 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 08-nov · Consumidor de RabbitMQ en `/soporte` y plantillas por evento y canal.
 - [x] 08-nov · Aviso en tiempo real: cada notificación nueva se publica en `usuario.{id}` (db04) para el toast vía ms13 `/ws`. Los enlaces de órdenes y alertas llevan a `/app/acciones/{ticker}` y la bienvenida a `/app/perfil`. Apunte `2026-11-08-tiempo-real-y-enlaces.md`.
 
+- [x] 25-nov · **Avisos de fraude y anomalías (S7-08, AUD-312):** `AnomaliaDetectada` al usuario (aviso de seguridad) y al oficial y al administrador; `CasoFraudeActualizado` al personal (junta si se confirma); restricción por fraude sin vencimiento. Personal por `GET /interno/usuarios/contactos?rol=` de ms01. Rama `feat/ms08/cumplimiento/avisos-fraude`.
+
 ## Pendiente
 
 - [ ] Configurar `TWILIO_SMS_FROM` en Infisical (`/ms08`, Production) cuando la cuenta Trial tenga número; verificar los 5 números (equipo + docente) — PV-05.

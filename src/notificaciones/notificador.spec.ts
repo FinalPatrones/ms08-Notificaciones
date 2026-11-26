@@ -11,7 +11,11 @@ import {
   leerConfiguracionNotificaciones,
 } from './configuracion.js';
 import { CuotaEnvios } from './cuota.js';
-import { type Directorio, DirectorioNoDisponibleError } from './directorio.js';
+import {
+  type Directorio,
+  DirectorioNoDisponibleError,
+  type RolInterno,
+} from './directorio.js';
 import { USUARIO, sobre } from './eventos-prueba.js';
 import { leerEvento } from './eventos.js';
 import { Notificador, cambioDeEstado, esperar } from './notificador.js';
@@ -65,7 +69,20 @@ class DirectorioFalso implements Directorio {
   chatTelegram(usuarioId: string) {
     return Promise.resolve(this.chats.get(usuarioId));
   }
+
+  personal_: Partial<
+    Record<RolInterno, { usuarioId: string; correo?: string }[]>
+  > = {};
+
+  personal(rol: RolInterno) {
+    return Promise.resolve(this.personal_[rol] ?? []);
+  }
 }
+
+const OFICIAL = '33333333-3333-4333-8333-333333333333';
+const ADMIN = '44444444-4444-4444-8444-444444444444';
+const JUNTA = '55555555-5555-4555-8555-555555555555';
+const CASO = '66666666-6666-4666-8666-666666666666';
 
 function ev(tipo: string, datos: Record<string, unknown>) {
   return leerEvento(JSON.stringify(sobre(tipo, datos)));
@@ -661,5 +678,156 @@ describe('Notificador', () => {
   it('esperar no bloquea con 0 ms', async () => {
     await expect(esperar(0)).resolves.toBeUndefined();
     await expect(esperar(1)).resolves.toBeUndefined();
+  });
+
+  describe('fraude y anomalías (S7-08)', () => {
+    beforeEach(() => {
+      directorio.personal_ = {
+        OFICIAL_CUMPLIMIENTO: [{ usuarioId: OFICIAL, correo: 'oficial@ud.co' }],
+        // El oficial también es administrador: recibe un solo aviso.
+        ADMINISTRADOR: [
+          { usuarioId: ADMIN, correo: 'admin@ud.co' },
+          { usuarioId: OFICIAL, correo: 'oficial@ud.co' },
+        ],
+        JUNTA_DIRECTIVA: [{ usuarioId: JUNTA }],
+      };
+    });
+
+    const anomalia = (restringido: boolean) =>
+      ev('AnomaliaDetectada', {
+        usuarioId: USUARIO,
+        anomaliaId: CASO,
+        regla: 'ORDEN_MONTO_ELEVADO',
+        nombreRegla: 'Orden de monto elevado',
+        explicacion:
+          'Creó una orden por 30,000.00 USD; el umbral es 25,000.00 USD.',
+        restringido,
+      });
+
+    it('la anomalía avisa al usuario y al personal con su enlace', async () => {
+      const evento = anomalia(false);
+      expect(await notificador.procesar(evento)).toMatchObject({
+        avisos: 3,
+        duplicados: 0,
+      });
+      const [usuario] = await avisos();
+      expect(usuario.codigo).toBe('ACTIVIDAD_INUSUAL');
+      expect(usuario.texto).toContain('puede seguir operando');
+      expect(usuario.texto).not.toContain('30,000');
+      const [oficial] = await avisos(OFICIAL);
+      expect(oficial).toMatchObject({
+        codigo: 'ANOMALIA_DETECTADA',
+        titulo: 'Anomalía: Orden de monto elevado',
+        enlace: '/cumplimiento/alertas',
+      });
+      expect(oficial.texto).toContain('30,000.00 USD');
+      expect((await avisos(ADMIN))[0].enlace).toBe('/admin/casos-fraude');
+      expect(await avisos(JUNTA)).toHaveLength(0);
+      expect(canales.correo.enviados.map((e) => e.destino).sort()).toEqual([
+        'admin@ud.co',
+        'ana@correo.com',
+        'oficial@ud.co',
+      ]);
+      // Repetido: nada nuevo.
+      expect(await notificador.procesar(evento)).toMatchObject({
+        avisos: 0,
+        duplicados: 3,
+      });
+    });
+
+    it('si la anomalía restringió, al usuario solo le deja el aviso en el centro', async () => {
+      await notificador.procesar(anomalia(true));
+      const [usuario] = await avisos();
+      expect(usuario.texto).toContain('quedaron restringidas');
+      expect(usuario.entregas).toEqual([]);
+      expect(canales.correo.enviados.map((e) => e.destino)).not.toContain(
+        'ana@correo.com',
+      );
+    });
+
+    const caso = (datos: Record<string, unknown>) =>
+      ev('CasoFraudeActualizado', {
+        casoId: CASO,
+        numero: 7,
+        usuarioId: USUARIO,
+        numeroDocumento: '1012345678',
+        origen: 'AUTOMATICO',
+        resumen: 'Apertura automática (2 anomalías en 7 días).',
+        accion: 'APERTURA',
+        estado: 'ABIERTO',
+        fraudulento: false,
+        ...datos,
+      });
+
+    it('la apertura de un caso avisa al oficial y al administrador, no a la junta', async () => {
+      expect(await notificador.procesar(caso({}))).toMatchObject({
+        avisos: 2,
+      });
+      const [oficial] = await avisos(OFICIAL);
+      expect(oficial).toMatchObject({
+        codigo: 'CASO_FRAUDE',
+        titulo: 'Caso de fraude 7 abierto',
+        enlace: `/cumplimiento/casos-fraude/${CASO}`,
+      });
+      expect(oficial.texto).toContain('automáticamente');
+      expect(oficial.texto).toContain('cédula 1012345678');
+      expect((await avisos(ADMIN))[0].enlace).toBe(
+        `/admin/casos-fraude/${CASO}`,
+      );
+      expect(await avisos(JUNTA)).toHaveLength(0);
+    });
+
+    it('confirmar el fraude avisa también a la junta, salvo a quien lo hizo', async () => {
+      const r = await notificador.procesar(
+        caso({
+          accion: 'CAMBIO_ESTADO',
+          estado: 'CONFIRMADO',
+          estadoAnterior: 'EN_INVESTIGACION',
+          fraudulento: true,
+          actorId: OFICIAL,
+          numeroDocumento: undefined,
+        }),
+      );
+      expect(r).toMatchObject({ avisos: 2 });
+      expect(await avisos(OFICIAL)).toHaveLength(0);
+      const [junta] = await avisos(JUNTA);
+      expect(junta.titulo).toBe('Caso de fraude 7: confirmado como fraude');
+      expect(junta.enlace).toBe(`/junta/casos-fraude/${CASO}`);
+      expect(junta.texto).toContain(`el usuario ${USUARIO}`);
+      expect(junta.texto).toContain('marcado como fraudulento');
+      // La junta no tiene correo: queda en su centro con la entrega omitida.
+      expect(junta.entregas[0]).toMatchObject({
+        estado: 'omitido',
+        detalle: 'sin_correo',
+      });
+    });
+
+    it('las notas y las anomalías vinculadas no generan aviso', async () => {
+      expect(await notificador.procesar(caso({ accion: 'NOTA' }))).toEqual({
+        tipo: 'ignorado',
+      });
+      expect(
+        await notificador.procesar(caso({ accion: 'ANOMALIA_VINCULADA' })),
+      ).toEqual({ tipo: 'ignorado' });
+    });
+
+    it('sin personal con el rol no falla', async () => {
+      directorio.personal_ = {};
+      expect(await notificador.procesar(caso({}))).toMatchObject({
+        avisos: 0,
+      });
+    });
+
+    it('la restricción por fraude explica que no vence', async () => {
+      await notificador.procesar(
+        ev('UsuarioRestringido', {
+          usuarioId: USUARIO,
+          motivo: 'Fraude confirmado (caso 7): lavado',
+          origen: 'FRAUDE',
+        }),
+      );
+      const [r] = await avisos();
+      expect(r.texto).toContain('no tiene fecha de vencimiento');
+    });
   });
 });

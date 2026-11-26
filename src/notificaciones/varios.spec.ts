@@ -84,6 +84,37 @@ describe('DirectorioMs01', () => {
       }),
     );
 
+  it('lee el personal interno por rol (S7-08)', async () => {
+    const http = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(
+        respuesta(200, [
+          {
+            usuarioId: USUARIO,
+            nombre: 'Ana',
+            correo: 'ana@ud.co',
+            telefono: '',
+          },
+          { nombre: 'sin id' },
+          null,
+        ]),
+      )
+      .mockReturnValueOnce(respuesta(200, { no: 'es lista' }));
+    const d = new DirectorioMs01('http://ms01:8080', http);
+    expect(await d.personal('OFICIAL_CUMPLIMIENTO')).toEqual([
+      {
+        usuarioId: USUARIO,
+        nombre: 'Ana',
+        correo: 'ana@ud.co',
+        telefono: undefined,
+      },
+    ]);
+    expect(http.mock.calls[0][0]).toBe(
+      'http://ms01:8080/interno/usuarios/contactos?rol=OFICIAL_CUMPLIMIENTO',
+    );
+    expect(await d.personal('ADMINISTRADOR')).toEqual([]);
+  });
+
   it('lee el contacto y el chat de Telegram', async () => {
     const http = vi
       .fn<typeof fetch>()
