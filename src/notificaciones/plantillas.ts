@@ -47,7 +47,8 @@ export type CodigoAviso =
   | 'RESTRICCION_LEVANTADA'
   | 'ACTIVIDAD_INUSUAL'
   | 'ANOMALIA_DETECTADA'
-  | 'CASO_FRAUDE';
+  | 'CASO_FRAUDE'
+  | 'LIQUIDACION_COMISIONES';
 
 export interface Aviso {
   codigo: CodigoAviso;
@@ -539,6 +540,35 @@ export function restriccionLevantada(evento: Evento, zona: string): Aviso {
     `El ${fechaHora(evento.ocurridoEn, zona)} un administrador levantó la restricción de su cuenta: ya puede crear órdenes de nuevo.`,
     'Si tiene la sesión abierta, el cambio se aplica en pocos minutos o al volver a iniciar sesión.',
   ]);
+}
+
+/**
+ * `ComisionistaLiquidado` (ms06, 28-nov · HU-66): un administrador registró el pago
+ * de las comisiones del comisionista. Le dice cuánto, de qué periodo y con qué
+ * referencia; las notas internas del pago no viajan en el evento.
+ */
+export function comisionistaLiquidado(evento: Evento): Aviso {
+  const total = dinero(
+    decimal(evento, 'total'),
+    textoOpcional(evento, 'moneda') ?? 'USD',
+  );
+  const comisiones = evento['comisiones'];
+  const desde = texto(evento, 'periodoDesde');
+  const hasta = texto(evento, 'periodoHasta');
+  const periodo =
+    desde === hasta
+      ? `del ${diaLargo(hasta)}`
+      : `del ${diaLargo(desde)} al ${diaLargo(hasta)}`;
+  return aviso(
+    'LIQUIDACION_COMISIONES',
+    `Pago de comisiones por ${total}`,
+    [
+      `Acciones UD registró el pago de sus comisiones ${periodo}: ${total}${typeof comisiones === 'number' ? ` por ${comisiones} ${comisiones === 1 ? 'comisión' : 'comisiones'}` : ''}.`,
+      `Fecha de pago: ${diaLargo(texto(evento, 'fechaPago'))}. Referencia: ${texto(evento, 'referencia')}.`,
+      'En Mis liquidaciones puede ver el detalle por cliente y por orden.',
+    ],
+    '/asesor/liquidaciones',
+  );
 }
 
 /** E01: bienvenida al terminar el registro (siempre por correo). */

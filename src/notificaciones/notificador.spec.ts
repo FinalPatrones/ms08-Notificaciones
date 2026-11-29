@@ -444,6 +444,37 @@ describe('Notificador', () => {
     ]);
   });
 
+  it('el pago de comisiones va al comisionista por correo y al centro', async () => {
+    await notificador.procesar(
+      preferencias(USUARIO, [{ evento: 'SALDO_ACTUALIZADO', canales: [] }]),
+    );
+    const pago = ev('ComisionistaLiquidado', {
+      liquidacionId: ORDEN,
+      usuarioId: USUARIO,
+      comisionistaId: USUARIO,
+      total: '16.00',
+      moneda: 'USD',
+      comisiones: 2,
+      periodoDesde: '2026-11-10',
+      periodoHasta: '2026-11-27',
+      fechaPago: '2026-11-28',
+      referencia: 'TRF-0042',
+    });
+    expect(await notificador.procesar(pago)).toMatchObject({ avisos: 1 });
+    expect(await notificador.procesar(pago)).toMatchObject({
+      avisos: 0,
+      duplicados: 1,
+    });
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(canales.correo.enviados[0].asunto).toBe(
+      'Acciones UD: Pago de comisiones por US$ 16,00',
+    );
+    expect(canales.sms.enviados).toHaveLength(0);
+    const [aviso] = await avisos();
+    expect(aviso.codigo).toBe('LIQUIDACION_COMISIONES');
+    expect(aviso.enlace).toBe('/asesor/liquidaciones');
+  });
+
   it('del cambio de estado de ms01 solo avisa el que hizo un administrador', async () => {
     const actor = { actorId: OTRO, motivo: 'Revisión manual' };
     expect(
