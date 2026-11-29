@@ -14,6 +14,7 @@ import {
   ordenRechazada,
   restriccion,
   restriccionLevantada,
+  comisionistaLiquidado,
   saldoActualizado,
   transferenciaRechazada,
 } from './plantillas.js';
@@ -318,6 +319,43 @@ describe('plantillas', () => {
     expect(levantada.texto).toContain('ya puede crear órdenes');
     expect(levantada.texto).not.toContain('nota interna');
     expect(levantada.enlace).toBeUndefined();
+  });
+
+  it('pago de comisiones: periodo, total, referencia y sin notas', () => {
+    const datos = {
+      usuarioId: USUARIO,
+      total: '152.4',
+      comisiones: 12,
+      periodoDesde: '2026-11-01',
+      periodoHasta: '2026-11-30',
+      fechaPago: '2026-12-01',
+      referencia: 'TRF-<0042>',
+    };
+    const a = comisionistaLiquidado(ev('ComisionistaLiquidado', datos));
+    expect(a.codigo).toBe('LIQUIDACION_COMISIONES');
+    expect(a.titulo).toContain('152,40');
+    expect(a.texto).toContain(
+      'del domingo, 1 de noviembre de 2026 al lunes, 30 de noviembre de 2026',
+    );
+    expect(a.texto).toContain('por 12 comisiones');
+    expect(a.texto).toContain('Referencia: TRF-<0042>.');
+    expect(a.html).toContain('TRF-&lt;0042&gt;');
+    expect(a.enlace).toBe('/asesor/liquidaciones');
+    const unDia = comisionistaLiquidado(
+      ev('ComisionistaLiquidado', {
+        ...datos,
+        periodoDesde: '2026-11-30',
+        comisiones: 1,
+      }),
+    );
+    expect(unDia.texto).toContain(
+      'sus comisiones del lunes, 30 de noviembre de 2026:',
+    );
+    expect(unDia.texto).toContain('por 1 comisión');
+    const sinConteo = comisionistaLiquidado(
+      ev('ComisionistaLiquidado', { ...datos, comisiones: undefined }),
+    );
+    expect(sinConteo.texto).not.toContain('US$ 152,40 por');
   });
 
   it('cuenta rechazada: campos a corregir, rechazo interno y otros estados', () => {

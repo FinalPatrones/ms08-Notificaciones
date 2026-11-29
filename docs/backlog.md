@@ -6,8 +6,9 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 28-nov · **Aviso de pago de comisiones al comisionista (HU-66):** `ComisionistaLiquidado` de ms06 → correo siempre y centro de notificaciones, código `LIQUIDACION_COMISIONES`, enlace `/asesor/liquidaciones`; plantilla en el catálogo de administración. Rama `feat/ms08/notificaciones/aviso-liquidacion-comisionista`. Apunte `2026-11-28-aviso-liquidacion-comisionista.md`.
 - [x] 25-nov · **Lectura para el oficial de cumplimiento (UI-OFC-06, HU-43):** `GET /admin/plantillas`, `/admin/plantillas/{codigo}` y `/admin/envios/fallidos` admiten también `OFICIAL_CUMPLIMIENTO`; reintentar y el estado de los proveedores siguen solo para ADMINISTRADOR. Rama `feat/ms08/administracion/lectura-oficial`. Apunte `2026-11-25-lectura-oficial.md`.
-- [ ] El `package-lock.json` de `main` no coincide con `package.json` (`npm ci` falla: "Missing: typescript@5.9.3 from lock file"); regenerarlo en una rama `chore/ms08/…`.
+- [x] 28-nov · `npm ci` con el `package-lock.json` de `main` funciona en `node:24-slim` (se regeneró en algún PR posterior); lo que fallaba en Fedora era el volumen de Docker sin `:Z` (SELinux), que hace ver el lockfile como inexistente.
 
 - [x] 14-nov · **Administración de notificaciones e integraciones** (UI-ADM-06 y UI-ADM-08): `GET /admin/plantillas` y `/admin/plantillas/{codigo}` (catálogo con ejemplo; sin edición), `GET /admin/envios/fallidos`, `POST /admin/envios/{id}/reintentar` (solo los canales fallidos) y `GET /admin/envios/proveedores` (Resend, Twilio, Telegram). Rol ADMINISTRADOR por `X-Usuario-Roles`. Rama `feat/ms08/administracion/plantillas-envios-integraciones`. Apunte `2026-11-14-administracion-notificaciones.md`.
 - [ ] Edición de plantillas (`PUT /admin/plantillas/{id}`): hoy viven en el código.

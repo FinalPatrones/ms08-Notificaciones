@@ -11,6 +11,7 @@ import {
   alarmaTecnica,
   anomaliaDetectada,
   casoFraude,
+  comisionistaLiquidado,
   alertaDisparada,
   bienvenida,
   cuentaBrokerRechazada,
@@ -269,6 +270,26 @@ const DEFINICIONES: Definicion[] = [
       restriccionLevantada(
         ev('RestriccionLevantada', { motivo: 'Revisado' }),
         ZONA,
+      ),
+  },
+  {
+    codigo: 'LIQUIDACION_COMISIONES',
+    nombre: 'Pago de comisiones (comisionista)',
+    descripcion:
+      'Un administrador registró el pago de las comisiones del comisionista (HU-66).',
+    eventos: ['ComisionistaLiquidado'],
+    destinatarios: 'CORREO',
+    generar: () =>
+      comisionistaLiquidado(
+        ev('ComisionistaLiquidado', {
+          total: '152.40',
+          moneda: 'USD',
+          comisiones: 12,
+          periodoDesde: '2026-11-01',
+          periodoHasta: '2026-11-30',
+          fechaPago: '2026-12-01',
+          referencia: 'TRF-2026-11-0042',
+        }),
       ),
   },
   {

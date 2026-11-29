@@ -42,6 +42,7 @@ import {
   alarmaTecnica,
   anomaliaDetectada,
   casoFraude,
+  comisionistaLiquidado,
   avisoGuardado,
   alertaDisparada,
   bienvenida,
@@ -189,6 +190,9 @@ export class Notificador {
         return this.anomalia(evento);
       case 'CasoFraudeActualizado':
         return this.casoFraude(evento);
+      case 'ComisionistaLiquidado':
+        // El pago de sus comisiones: siempre por correo, sin preferencia que lo apague.
+        return this.porCorreo(evento, comisionistaLiquidado(evento));
       default:
         return { tipo: 'ignorado' };
     }
