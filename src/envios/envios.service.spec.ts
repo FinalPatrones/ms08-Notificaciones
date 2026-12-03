@@ -12,7 +12,7 @@ import {
   ProveedorError,
 } from './canales/canal.js';
 import type { ConfiguracionEnvios } from './configuracion.js';
-import { EnviosService } from './envios.service.js';
+import { EnviosService, parrafosDe } from './envios.service.js';
 
 function canalFalso(canal: Canal, enviar = vi.fn()): CanalEnvio {
   return { canal, enviar };
@@ -177,12 +177,18 @@ describe('EnviosService', () => {
       asunto: 'Reporte mensual',
     });
 
+    // Por correo va con la plantilla HTML de los avisos; el texto queda como alternativa.
     expect(enviar).toHaveBeenCalledWith(
       'inversionista@ejemplo.com',
       'Tu reporte está listo',
       'Reporte mensual',
-      undefined,
+      expect.stringContaining('Plataforma de inversión bursátil'),
     );
+    const html = enviar.mock.calls[0][3] as string;
+    expect(html).toContain('<h1');
+    expect(html).toContain('Reporte mensual</h1>');
+    expect(html).toContain('Tu reporte está listo');
+    expect(html).not.toContain('Ver en Acciones UD');
     expect(resultado).toMatchObject({
       tipo: 'demanda',
       canal: 'correo',
@@ -190,6 +196,46 @@ describe('EnviosService', () => {
       estado: 'aceptado',
       proveedorId: 're_1',
     });
+  });
+
+  it('el correo bajo demanda usa el título, los párrafos y el botón del llamador', async () => {
+    const enviar = vi
+      .fn()
+      .mockResolvedValue({ proveedorId: 're_2', simulado: false });
+    const servicio = new EnviosService(
+      [canalFalso('correo', enviar)],
+      configuracion(),
+      new BuzonSimulado(),
+    );
+
+    await servicio.enviarBajoDemanda({
+      canal: 'correo',
+      destino: 'inversionista@ejemplo.com',
+      mensaje:
+        'Hola, Ana.\n\nCompras: USD 1.200,00\nVentas: USD 300,00\n\n<script>x</script>',
+      asunto: 'Acciones UD: su reporte mensual',
+      titulo: 'Su reporte mensual de noviembre de 2026',
+      enlace: '/app/reportes',
+    });
+
+    const html = enviar.mock.calls[0][3] as string;
+    expect(html).toContain('Su reporte mensual de noviembre de 2026</h1>');
+    // Cada bloque es un párrafo y los saltos simples se conservan.
+    expect(html.match(/<p style=/g)).toHaveLength(3);
+    expect(html).toContain('Compras: USD 1.200,00<br>Ventas: USD 300,00');
+    expect(html).toContain('href="https://accionesud.online/app/reportes"');
+    expect(html).toContain('Ver en Acciones UD');
+    // Lo que manda el llamador se escapa.
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('separa los párrafos por líneas en blanco', () => {
+    expect(parrafosDe('uno\n\n  \ndos\ntres\r\n\r\ncuatro')).toEqual([
+      'uno',
+      'dos\ntres',
+      'cuatro',
+    ]);
   });
 
   it('envía bajo demanda por WhatsApp sin asunto', async () => {

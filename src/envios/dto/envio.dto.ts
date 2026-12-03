@@ -1,5 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsString, Length, ValidateIf } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  ValidateIf,
+} from 'class-validator';
 import { CANALES, type Canal } from '../canales/canal.js';
 import { DESCRIPCION_DESTINO, EsDestinoDelCanal } from './destino.js';
 
@@ -39,4 +46,27 @@ export class EnvioDto {
   @IsString()
   @Length(1, 200)
   asunto?: string;
+
+  /** Encabezado del correo (plantilla de los avisos); si falta, se usa el asunto. */
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: 120,
+    description:
+      'Encabezado del correo; si falta, se usa el asunto. Otros canales lo ignoran.',
+    example: 'Su reporte mensual de noviembre de 2026',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  titulo?: string;
+
+  /** Ruta del frontend para el botón "Ver en Acciones UD" del correo. */
+  @ApiPropertyOptional({
+    maxLength: 200,
+    description: 'Ruta del frontend (empieza por /) para el botón del correo.',
+    example: '/app/reportes',
+  })
+  @IsOptional()
+  @Matches(/^\/[A-Za-z0-9/_\-?=&.]{0,199}$/)
+  enlace?: string;
 }

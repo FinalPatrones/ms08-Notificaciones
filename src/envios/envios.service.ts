@@ -27,6 +27,7 @@ import type { EnvioMfaDto } from './dto/envio-mfa.dto.js';
 import type { EnvioPruebaDto } from './dto/envio-prueba.dto.js';
 import { enmascararDestino } from './enmascarar.js';
 import { correoCodigo, textoCodigo } from './plantillas/correo-codigo.js';
+import { correoAviso } from '../notificaciones/plantillas.js';
 
 export type TipoEnvio = 'mfa' | 'prueba' | 'demanda';
 
@@ -80,14 +81,29 @@ export class EnviosService {
     );
   }
 
-  /** Envío bajo demanda (reportes, administración) con el texto del llamador. */
+  /**
+   * Envío bajo demanda (reportes, administración) con el texto del llamador. Por
+   * correo va con la misma plantilla HTML de los avisos (franja con el logo, tarjeta
+   * clara y pie): `titulo` es el encabezado (si falta, el asunto), cada bloque del
+   * mensaje separado por una línea en blanco es un párrafo, y `enlace` agrega el
+   * botón "Ver en Acciones UD". El texto queda como alternativa del HTML.
+   */
   enviarBajoDemanda(dto: EnvioDto): Promise<ResultadoEnvio> {
+    const html =
+      dto.canal === 'correo'
+        ? correoAviso(
+            dto.titulo ?? dto.asunto ?? 'Acciones UD',
+            parrafosDe(dto.mensaje),
+            dto.enlace,
+          )
+        : undefined;
     return this.enviar(
       'demanda',
       dto.canal,
       dto.destino,
       dto.mensaje,
       dto.asunto,
+      html,
     );
   }
 
@@ -164,4 +180,12 @@ export class EnviosService {
       throw error;
     }
   }
+}
+
+/** Bloques del mensaje separados por una línea en blanco (los saltos simples se conservan). */
+export function parrafosDe(mensaje: string): string[] {
+  return mensaje
+    .split(/\r?\n[ \t]*\r?\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
 }
