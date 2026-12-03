@@ -42,6 +42,7 @@ Canales: `sms` y `whatsapp` (Twilio, ext05) con `destino` en E.164; `correo` (Re
 ```
 
 - `mensaje`: 1–1600 caracteres (máximo de Twilio por mensaje). `asunto`: 1–200 caracteres, obligatorio en `correo`; SMS y WhatsApp no lo usan.
+- **Desde el 02-dic el correo va con la plantilla HTML de los avisos** (la misma del correo de una orden ejecutada: franja con el logo, tarjeta clara, título, párrafos, botón y pie); el `mensaje` queda como alternativa en texto. Cada bloque del `mensaje` separado por una línea en blanco es un párrafo y los saltos simples se conservan. Opcionales: `titulo` (1–120, encabezado del correo; si falta, el `asunto`) y `enlace` (ruta del frontend que empieza por `/`, para el botón "Ver en Acciones UD"). Lo usa ms10 para el reporte mensual (HU-57).
 
 **`POST /interno/envios/mfa`** — solo ms01.
 

@@ -598,7 +598,7 @@ export function correoAviso(
   const cuerpo = parrafos
     .map(
       (p) =>
-        `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${COLOR.texto};">${escaparHtml(p)}</p>`,
+        `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${COLOR.texto};">${escaparHtml(p).replaceAll('\n', '<br>')}</p>`,
     )
     .join('\n            ');
   const boton = enlace
